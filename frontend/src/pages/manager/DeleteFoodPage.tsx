@@ -2,15 +2,15 @@ import * as Checkbox from '@radix-ui/react-checkbox'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { managerApi } from '@/api/endpoints'
 import { managerKeys, menuKey } from '@/api/queryKeys'
 import { ApiError } from '@/api/client'
-import { Alert } from '@/components/ui/alert'
+import { Alert, LoadError } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Spinner } from '@/components/ui/spinner'
-import { formatINR } from '@/lib/utils'
+import { cn, formatINR } from '@/lib/utils'
 import { NeedsRestaurant } from './NeedsRestaurant'
 import { useMyMenu } from './useRestaurant'
 
@@ -41,8 +41,14 @@ function DeleteFood() {
   })
 
   if (menu.isPending) return <Spinner />
-  if (menu.isError) return <Alert tone="error">We couldn&apos;t load your dishes. Please refresh.</Alert>
-  if (menu.data.length === 0) return <Alert>You don&apos;t have any dishes to delete.</Alert>
+  if (menu.isError) return <LoadError what="your dishes" onRetry={() => void menu.refetch()} />
+  if (menu.data.length === 0) {
+    return (
+      <Alert title="You don't have any dishes to delete.">
+        <Link to="/manager/menu" className="font-extrabold underline">Back to the menu</Link>
+      </Alert>
+    )
+  }
 
   const toggle = (id: number, on: boolean) => {
     setConfirming(false)
@@ -54,48 +60,63 @@ function DeleteFood() {
     })
   }
   const count = selected.size
+  const label = `${count} ${count === 1 ? 'dish' : 'dishes'}`
 
   return (
-    <Card className="p-6">
-      <h2 className="text-xl font-bold">Delete Food Items</h2>
-      <p className="mt-1 text-sm text-stone-600">Tick the dishes you want to remove. Past orders keep their details.</p>
+    <section aria-labelledby="delete-title" className="max-w-3xl">
+      <h1 id="delete-title" className="display text-4xl sm:text-5xl">Delete dishes</h1>
+      <p className="mt-2 text-lg">Tick the dishes you want to remove. Past orders keep their details.</p>
       {error && <Alert tone="error" className="mt-4">{error}</Alert>}
-      <ul className="mt-4 divide-y divide-stone-100">
-        {menu.data.map((dish) => (
-          <li key={dish.id} className="flex items-center gap-3 py-3">
-            <Checkbox.Root
-              id={`dish-${dish.id}`}
-              checked={selected.has(dish.id)}
-              onCheckedChange={(v) => toggle(dish.id, v === true)}
-              className="flex size-5 items-center justify-center rounded border border-stone-400 data-[state=checked]:border-red-600 data-[state=checked]:bg-red-600"
-            >
-              <Checkbox.Indicator><Check className="size-4 text-white" aria-hidden /></Checkbox.Indicator>
-            </Checkbox.Root>
-            <img src={dish.imageUrl} alt="" className="size-12 rounded-lg object-cover" />
-            <label htmlFor={`dish-${dish.id}`} className="flex-1 cursor-pointer">
-              <span className="font-medium">{dish.name}</span>
-              <span className="ml-2 text-sm text-stone-500">{formatINR(dish.price)}</span>
-            </label>
-          </li>
-        ))}
+      <ul className="mt-6 grid gap-2">
+        {menu.data.map((dish) => {
+          const on = selected.has(dish.id)
+          return (
+            <li key={dish.id}>
+              {/* The whole row is the hit area for its checkbox. */}
+              <label
+                htmlFor={`dish-${dish.id}`}
+                className={cn(
+                  'flex min-h-16 cursor-pointer items-center gap-4 rounded-[24px] p-3 ring-2 transition-colors ring-inset',
+                  on ? 'bg-[#ffe1db] ring-alarm' : 'bg-[#fbf9f2] ring-ink/8 hover:ring-ink/30',
+                )}
+              >
+                <Checkbox.Root
+                  id={`dish-${dish.id}`}
+                  checked={on}
+                  onCheckedChange={(v) => toggle(dish.id, v === true)}
+                  className="flex size-7 shrink-0 items-center justify-center rounded-lg border-2 border-ink bg-water data-[state=checked]:border-alarm data-[state=checked]:bg-alarm"
+                >
+                  <Checkbox.Indicator><Check className="size-5 text-white" strokeWidth={3} aria-hidden /></Checkbox.Indicator>
+                </Checkbox.Root>
+                <img src={dish.imageUrl} alt="" className="lobe size-12 object-cover" />
+                <span className="flex-1 font-extrabold">{dish.name}</span>
+                <span className="pr-2">{formatINR(dish.price)}</span>
+              </label>
+            </li>
+          )
+        })}
       </ul>
-      <div className="mt-6 flex flex-wrap items-center gap-3">
+      <div className="mt-8 flex flex-wrap items-center gap-3 rounded-[24px] bg-[#fbf9f2] p-4 ring-2 ring-ink/8">
         {!confirming ? (
-          <Button variant="danger" disabled={count === 0} onClick={() => { setError(null); setConfirming(true) }}>
-            Delete Selected
-          </Button>
+          <>
+            <Button variant="danger" disabled={count === 0} onClick={() => { setError(null); setConfirming(true) }}>
+              Delete selected
+            </Button>
+            <span className="text-sm text-ink-soft">{count === 0 ? 'Nothing selected yet.' : `${label} selected.`}</span>
+            <Button asChild variant="ghost" className="ml-auto"><Link to="/manager/menu">Back to the menu</Link></Button>
+          </>
         ) : (
           <>
-            <span role="status" className="text-sm font-medium text-red-700">
-              Delete {count} {count === 1 ? 'dish' : 'dishes'}? This can&apos;t be undone.
+            <span role="status" className="w-full font-extrabold text-alarm sm:w-auto">
+              Delete {label}? This can&apos;t be undone.
             </span>
-            <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate([...selected])}>
-              {remove.isPending ? 'Deleting…' : `Delete ${count} ${count === 1 ? 'dish' : 'dishes'}`}
+            <Button variant="danger-solid" disabled={remove.isPending} onClick={() => remove.mutate([...selected])}>
+              {remove.isPending ? 'Deleting…' : `Delete ${label}`}
             </Button>
             <Button variant="secondary" onClick={() => setConfirming(false)}>Cancel</Button>
           </>
         )}
       </div>
-    </Card>
+    </section>
   )
 }

@@ -26,3 +26,25 @@ const dateTime = new Intl.DateTimeFormat('en-IN', {
 export function formatDateTime(iso: string) {
   return dateTime.format(new Date(iso))
 }
+
+/**
+ * Each restaurant owns one land colour everywhere it appears (Food Zone, cart, orders). Ink text
+ * reads at 5:1 or better on all of them.
+ */
+const lands = [
+  { bg: 'bg-land', text: 'text-land', border: 'border-land', hex: '#8ed462' },
+  { bg: 'bg-pond', text: 'text-pond', border: 'border-pond', hex: '#2ba0ff' },
+  { bg: 'bg-coral', text: 'text-coral', border: 'border-coral', hex: '#ff705d' },
+  { bg: 'bg-lilac', text: 'text-lilac', border: 'border-lilac', hex: '#ebc1ff' },
+  { bg: 'bg-sun', text: 'text-sun', border: 'border-sun', hex: '#f5e211' },
+] as const
+
+export type Land = (typeof lands)[number]
+
+export function landFor(restaurantId: number): Land {
+  return lands[(((restaurantId - 1) % lands.length) + lands.length) % lands.length]
+}
+
+export function plural(n: number, one: string, many = `${one}s`) {
+  return `${n} ${n === 1 ? one : many}`
+}

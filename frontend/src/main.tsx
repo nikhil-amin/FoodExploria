@@ -23,7 +23,18 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
-      <Toaster position="top-center" richColors closeButton />
+      <Toaster
+        position="bottom-center"
+        offset={{ bottom: 24 }}
+        mobileOffset={{ bottom: 96 }}
+        toastOptions={{
+          classNames: {
+            toast: '!rounded-[22px] !border-2 !border-ink !bg-water !text-ink !font-sans !text-base !shadow-none',
+            title: '!font-extrabold',
+            actionButton: '!rounded-full !bg-ink !text-water !font-extrabold !h-11 !px-5 !text-base',
+          },
+        }}
+      />
     </QueryClientProvider>
   </StrictMode>,
 )

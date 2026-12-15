@@ -8,11 +8,11 @@ import { publicApi } from '@/api/endpoints'
 import { Container } from '@/components/layout/Layout'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
 import { Input, Textarea } from '@/components/ui/input'
 import { applyServerErrors, emailSchema, phoneSchema } from '@/lib/forms'
 
+/** The API accepts at most 140 characters per message. */
 export const MAX_MESSAGE = 140
 
 const schema = z.object({
@@ -48,94 +48,80 @@ export function ContactPage() {
   })
 
   return (
-    <Container>
-      <h1 className="text-center text-3xl font-bold">Want to contact Food Exploria?</h1>
-      <p className="mt-2 text-center text-stone-600">Here are a few ways to get in touch with us.</p>
-      <div className="mt-10 grid gap-8 lg:grid-cols-2">
-        <Card className="p-6">
-          <h2 className="text-xl font-bold">Contact form</h2>
-          {sent && (
-            <Alert tone="success" className="mt-4" title="Thanks! Your message has been sent.">
-              We will get back to you as soon as we can.
-            </Alert>
-          )}
-          {formError && <Alert tone="error" className="mt-4">{formError}</Alert>}
-          <form onSubmit={onSubmit} noValidate className="mt-4 space-y-4">
-            <Field label="Name" error={errors.name?.message}>
-              <Input autoComplete="name" {...register('name')} />
-            </Field>
-            <Field label="Email" error={errors.email?.message}>
-              <Input type="email" autoComplete="email" {...register('email')} />
-            </Field>
-            <Field label="Mobile number" error={errors.mobile?.message}>
-              <Input type="tel" autoComplete="tel" {...register('mobile')} />
-            </Field>
-            <Field label="Subject" error={errors.subject?.message}>
-              <Input {...register('subject')} />
-            </Field>
-            <Field
-              label="Message"
-              error={errors.message?.message}
-              hint={<span aria-live="polite">{left} of {MAX_MESSAGE} characters left</span>}
-            >
-              <Textarea rows={4} maxLength={MAX_MESSAGE} {...register('message', { onChange: () => setSent(false) })} />
-            </Field>
-            <Button type="submit" disabled={formState.isSubmitting}>
-              {formState.isSubmitting ? 'Sending…' : 'Submit Form'}
-            </Button>
-          </form>
-        </Card>
-        <div className="space-y-6 leading-relaxed text-stone-700">
-          <p>
-            We are here to answer any queries you may have about your Food Exploria experience. Reach out to us and
-            we will respond as soon as we can.
-          </p>
-          <p>
-            Even if there is something you always wanted to experience and couldn&apos;t find on Food Exploria,
-            please let us know. We promise to do our best to find it for you and suggest the best of the best.
-          </p>
-          <Card className="p-6">
-            <h2 className="font-bold text-ink">Contact details of Team Food Exploria</h2>
-            {site.data && (
-              <ul className="mt-3 space-y-2">
-                <li className="flex items-center gap-2">
-                  <Mail className="size-4 text-brand-700" aria-hidden />
-                  <a className="text-brand-700 hover:underline" href={`mailto:${site.data.supportEmail}`}>
-                    {site.data.supportEmail}
+    <Container className="grid gap-12 lg:grid-cols-[1fr_1.1fr]">
+      <div>
+        <h1 className="display text-[clamp(3rem,8vw,5.5rem)]">Want to contact Food Exploria?</h1>
+        <p className="mt-5 max-w-md text-lg leading-relaxed">
+          Questions about an order, or a dish you wish you could find here? Send a message. In this demo, messages
+          are saved to the database for the site owner to read.
+        </p>
+        {site.data && (
+          <div className="plate relative mt-10 max-w-md bg-pond p-8 sm:p-10">
+            <h2 className="text-xl font-extrabold">Team Food Exploria</h2>
+            <ul className="mt-3 space-y-2">
+              <li className="flex items-center gap-2">
+                <Mail className="size-4" aria-hidden />
+                <a className="font-extrabold underline" href={`mailto:${site.data.supportEmail}`}>{site.data.supportEmail}</a>
+              </li>
+              <li className="flex items-center gap-2">
+                <Phone className="size-4" aria-hidden />
+                <a className="font-extrabold underline" href={`tel:${site.data.supportPhone.replace(/\s/g, '')}`}>{site.data.supportPhone}</a>
+              </li>
+            </ul>
+            <p className="mt-3 text-sm">Demo placeholders: this address, number and these social links don&apos;t reach anyone.</p>
+            <ul className="mt-5 flex flex-wrap gap-2" aria-label="Social media">
+              {[
+                ['Facebook', site.data.facebookUrl],
+                ['Instagram', site.data.instagramUrl],
+                ['X', site.data.xUrl],
+              ].map(([label, href]) => (
+                <li key={label}>
+                  <a href={href} target="_blank" rel="noreferrer noopener" className="inline-flex h-11 items-center rounded-full bg-water px-5 font-extrabold hover:bg-white">
+                    {label}
                   </a>
                 </li>
-                <li className="flex items-center gap-2">
-                  <Phone className="size-4 text-brand-700" aria-hidden />
-                  <span>{site.data.supportPhone}</span>
-                </li>
-              </ul>
-            )}
-          </Card>
-          {site.data && (
-            <div>
-              <h2 className="font-bold text-ink">Get in touch with us on social media</h2>
-              <ul className="mt-3 flex flex-wrap gap-3">
-                {[
-                  ['Facebook', site.data.facebookUrl],
-                  ['Instagram', site.data.instagramUrl],
-                  ['X', site.data.xUrl],
-                ].map(([label, href]) => (
-                  <li key={label}>
-                    <a
-                      href={href}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="inline-flex rounded-full bg-white px-4 py-2 text-sm font-medium shadow-sm ring-1 ring-stone-200 hover:bg-brand-50"
-                    >
-                      {label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
+
+      <section aria-labelledby="form-title" className="rounded-[32px] border-2 border-ink/12 bg-[#fbf9f2] p-6 sm:p-8">
+        <h2 id="form-title" className="text-2xl font-extrabold">Contact form</h2>
+        {sent && (
+          <Alert tone="success" className="mt-4" title="Thanks! Your message has been sent.">
+            It&apos;s saved with the demo&apos;s messages.
+          </Alert>
+        )}
+        {formError && <Alert tone="error" className="mt-4">{formError}</Alert>}
+        <form onSubmit={onSubmit} noValidate className="mt-6 grid gap-5 sm:grid-cols-2">
+          <Field label="Name" error={errors.name?.message}>
+            <Input autoComplete="name" {...register('name')} />
+          </Field>
+          <Field label="Mobile number" error={errors.mobile?.message}>
+            <Input type="tel" autoComplete="tel" {...register('mobile')} />
+          </Field>
+          <Field label="Email" error={errors.email?.message} className="sm:col-span-2">
+            <Input type="email" autoComplete="email" {...register('email')} />
+          </Field>
+          <Field label="Subject" error={errors.subject?.message} className="sm:col-span-2">
+            <Input {...register('subject')} />
+          </Field>
+          <Field
+            label="Message"
+            error={errors.message?.message}
+            hint={<span aria-live="polite">{left} of {MAX_MESSAGE} characters left</span>}
+            className="sm:col-span-2"
+          >
+            <Textarea rows={4} maxLength={MAX_MESSAGE} {...register('message', { onChange: () => setSent(false) })} />
+          </Field>
+          <div className="sm:col-span-2">
+            <Button type="submit" size="lg" chip disabled={formState.isSubmitting}>
+              {formState.isSubmitting ? 'Sending…' : 'Send message'}
+            </Button>
+          </div>
+        </form>
+      </section>
     </Container>
   )
 }

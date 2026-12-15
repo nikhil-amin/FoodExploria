@@ -29,7 +29,7 @@ describe('manager control panel', () => {
     await user.type(screen.getByLabelText('Email'), restaurant.email)
     await user.type(screen.getByLabelText('Contact number'), restaurant.phone)
     await user.type(screen.getByLabelText('Address'), restaurant.address)
-    await user.click(screen.getByRole('button', { name: 'Add Restaurant' }))
+    await user.click(screen.getByRole('button', { name: 'Add restaurant' }))
     expect(await screen.findByRole('heading', { name: restaurant.name })).toBeInTheDocument()
     expect(body).toEqual({ name: restaurant.name, email: restaurant.email, phone: restaurant.phone, address: restaurant.address })
   })
@@ -43,15 +43,15 @@ describe('manager control panel', () => {
       ),
     )
     const { user } = renderApp('/manager/menu/new')
-    await screen.findByRole('heading', { name: 'Add Food Item' })
+    await screen.findByRole('heading', { name: 'Add a dish' })
     await user.type(screen.getByLabelText('Food name'), 'Masala Dosa')
     await user.type(screen.getByLabelText('Price (₹)'), '80')
     await user.type(screen.getByLabelText('Description'), 'Crisp and golden.')
-    await user.click(screen.getByRole('button', { name: 'Add Food Item' }))
+    await user.click(screen.getByRole('button', { name: 'Add dish' }))
     expect(await screen.findByText('Choose a photo of the dish.')).toBeInTheDocument()
 
     await user.upload(screen.getByLabelText('Photo'), new File(['fake'], 'dosa.png', { type: 'image/png' }))
-    await user.click(screen.getByRole('button', { name: 'Add Food Item' }))
+    await user.click(screen.getByRole('button', { name: 'Add dish' }))
     expect(await screen.findByText('Check the highlighted fields.')).toBeInTheDocument()
     expect(screen.getByText('Use a JPEG, PNG or WebP image.')).toBeInTheDocument()
   })
@@ -60,9 +60,9 @@ describe('manager control panel', () => {
     state.user = manager
     state.restaurant = restaurant
     const { user } = renderApp('/manager/menu/new')
-    await screen.findByRole('heading', { name: 'Add Food Item' })
+    await screen.findByRole('heading', { name: 'Add a dish' })
     await user.type(screen.getByLabelText('Price (₹)'), '12.345')
-    await user.click(screen.getByRole('button', { name: 'Add Food Item' }))
+    await user.click(screen.getByRole('button', { name: 'Add dish' }))
     expect(await screen.findByText('Enter a price like 120 or 99.50')).toBeInTheDocument()
   })
 
@@ -81,13 +81,13 @@ describe('manager control panel', () => {
       }),
     )
     const { user } = renderApp('/manager/menu/new')
-    await screen.findByRole('heading', { name: 'Add Food Item' })
+    await screen.findByRole('heading', { name: 'Add a dish' })
     await user.type(screen.getByLabelText('Food name'), 'Masala Dosa')
     await user.type(screen.getByLabelText('Price (₹)'), '80.50')
     await user.type(screen.getByLabelText('Description'), 'Crisp and golden.')
     await user.upload(screen.getByLabelText('Photo'), new File(['fake'], 'dosa.png', { type: 'image/png' }))
     expect(screen.getByAltText('Dish preview')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Add Food Item' }))
+    await user.click(screen.getByRole('button', { name: 'Add dish' }))
     expect(await screen.findByText('Masala Dosa was added to your menu.')).toBeInTheDocument()
     expect(fields).toEqual({ name: 'Masala Dosa', price: '80.50', description: 'Crisp and golden.' })
     expect(fileName).toBe('dosa.png')
@@ -112,7 +112,7 @@ describe('manager control panel', () => {
     expect(priceInput).toHaveValue('120')
     await user.clear(priceInput)
     await user.type(priceInput, '135')
-    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
     expect(await screen.findByText('Pizza was updated.')).toBeInTheDocument()
     expect(price).toBe('135')
   })
@@ -130,7 +130,7 @@ describe('manager control panel', () => {
       }),
     )
     const { user } = renderApp('/manager/menu/delete')
-    const deleteButton = await screen.findByRole('button', { name: 'Delete Selected' })
+    const deleteButton = await screen.findByRole('button', { name: 'Delete selected' })
     expect(deleteButton).toBeDisabled()
     await user.click(screen.getByRole('checkbox', { name: /Pizza/ }))
     await user.click(screen.getByRole('checkbox', { name: /Pakoras/ }))
@@ -157,7 +157,7 @@ describe('manager control panel', () => {
     state.user = manager
     state.restaurant = restaurant
     renderApp('/manager/menu')
-    expect(await screen.findByRole('cell', { name: 'Pizza' })).toBeInTheDocument()
-    expect(screen.queryByRole('cell', { name: 'Pakoras' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Edit Pizza' })).toHaveAttribute('href', '/manager/menu/edit?id=1')
+    expect(screen.queryByRole('link', { name: 'Edit Pakoras' })).not.toBeInTheDocument()
   })
 })

@@ -23,7 +23,7 @@ describe('contact form', () => {
     await user.type(screen.getByLabelText('Subject'), 'Hello')
     await user.type(screen.getByLabelText('Message'), 'Lovely food')
     expect(screen.getByText('129 of 140 characters left')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Submit Form' }))
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
 
     expect(await screen.findByText(/thank|received|sent/i)).toBeInTheDocument()
     expect(body).toEqual({ name: 'Asha Rao', email: 'asha@example.com', mobile: '+91 90000 00009', subject: 'Hello', message: 'Lovely food' })
@@ -31,7 +31,7 @@ describe('contact form', () => {
 
   it('checks the fields before sending', async () => {
     const { user } = renderApp('/contact')
-    await user.click(await screen.findByRole('button', { name: 'Submit Form' }))
+    await user.click(await screen.findByRole('button', { name: 'Send message' }))
     expect(await screen.findByText('Enter an email')).toBeInTheDocument()
     expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true')
   })

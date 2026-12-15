@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { Alert } from '@/components/ui/alert'
+import { Alert, LoadError } from '@/components/ui/alert'
 import { Spinner } from '@/components/ui/spinner'
 import { useMyRestaurant } from './useRestaurant'
 
@@ -8,12 +8,12 @@ import { useMyRestaurant } from './useRestaurant'
 export function NeedsRestaurant({ children }: { children: ReactNode }) {
   const restaurant = useMyRestaurant()
   if (restaurant.isPending) return <Spinner />
-  if (restaurant.isError) return <Alert tone="error">We couldn&apos;t load your restaurant. Please refresh.</Alert>
+  if (restaurant.isError) return <LoadError what="your restaurant" onRetry={() => void restaurant.refetch()} />
   if (!restaurant.data) {
     return (
       <Alert tone="warning" title="Add your restaurant first">
         You need to add your restaurant before you can manage dishes and orders.{' '}
-        <Link to="/manager/restaurant" className="font-semibold underline">Go to My Restaurant</Link>
+        <Link to="/manager/restaurant" className="font-extrabold underline">Go to My restaurant</Link>
       </Alert>
     )
   }

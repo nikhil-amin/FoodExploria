@@ -11,8 +11,8 @@ export async function login(page: Page, role: 'customer' | 'manager', username: 
   await page.goto(role === 'manager' ? '/manager/login' : '/login')
   await page.getByLabel('Username').fill(username)
   await page.getByLabel('Password').fill(password)
-  await page.getByRole('main').getByRole('button', { name: 'Login' }).click()
-  await expect(page.getByRole('button', { name: /Log Out/ })).toBeVisible()
+  await page.locator('main form').getByRole('button', { name: 'Log in' }).click()
+  await expect(page).not.toHaveURL(/\/login/)
 }
 
 export async function signup(page: Page, role: 'customer' | 'manager', username: string) {
@@ -23,6 +23,6 @@ export async function signup(page: Page, role: 'customer' | 'manager', username:
   await page.getByLabel('Contact number').fill('+91 90000 00099')
   await page.getByLabel('Address').fill('1 Test Street, Bengaluru')
   await page.getByLabel('Password').fill('test-pass-123')
-  await page.getByRole('main').getByRole('button', { name: 'Sign Up' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Sign up' }).click()
   await expect(page.getByRole('heading', { name: 'Welcome to Food Exploria!' })).toBeVisible()
 }

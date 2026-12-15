@@ -8,11 +8,10 @@ import { useCart } from '@/cart/useCart'
 import { Container } from '@/components/layout/Layout'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { formatINR } from '@/lib/utils'
 
 /**
- * Stands in for a real payment gateway. It never asks for card details: Pay Now records the order as
+ * Stands in for a real payment gateway. It never asks for card details: Pay now records the order as
  * paid in demo mode.
  */
 export function PayOnlinePage() {
@@ -28,37 +27,41 @@ export function PayOnlinePage() {
 
   return (
     <Container className="max-w-xl">
-      <Card className="p-8">
-        <h1 className="text-2xl font-bold">Online Payment</h1>
-        <Alert tone="warning" className="mt-4" title="Demo payment">
-          This is a portfolio demo. No real payment is taken and no card details are collected. Pay Now marks the
-          order as paid.
-        </Alert>
-        <dl className="mt-6 space-y-2 text-sm">
-          <div className="flex justify-between">
-            <dt className="text-stone-600">Amount to pay</dt>
-            <dd className="text-xl font-bold" data-testid="pay-total">{formatINR(cart.total)}</dd>
+      <div className="relative isolate overflow-hidden rounded-[32px] bg-pond p-7 sm:p-9">
+        <span aria-hidden className="lobe absolute -right-24 -bottom-24 -z-10 size-64 bg-lilac" />
+        <h1 className="display text-5xl">Online payment</h1>
+        <p className="mt-2 font-extrabold">Demo only: no card details are asked for and no money is taken.</p>
+        <dl className="mt-8 space-y-4 rounded-[24px] bg-water p-5">
+          <div className="flex items-baseline justify-between gap-4">
+            <dt>Amount to pay</dt>
+            <dd className="text-3xl font-extrabold" data-testid="pay-total">{formatINR(cart.total)}</dd>
           </div>
-          <div className="flex justify-between gap-6">
-            <dt className="text-stone-600">Deliver to</dt>
-            <dd className="text-right">{checkout.address}</dd>
+          <div className="flex justify-between gap-6 border-t-2 border-ink/10 pt-4">
+            <dt>Deliver to</dt>
+            <dd className="text-right font-extrabold">{checkout.address}</dd>
           </div>
         </dl>
+        <Alert tone="warning" className="mt-4" title="Portfolio demo">
+          Pay now marks the order as paid online (demo).
+        </Alert>
         {placeOrder.isError && <Alert tone="error" className="mt-4">{placeOrder.error.message}</Alert>}
         <div className="mt-8 flex flex-wrap gap-3">
           <Button
             size="lg"
+            variant="ink"
             className="flex-1"
+            chip={<ShieldCheck />}
             disabled={placeOrder.isPending}
+            live={placeOrder.isPending}
             onClick={() => placeOrder.mutate({ checkout, paymentMethod: 'ONLINE_DEMO' })}
           >
-            <ShieldCheck aria-hidden /> {placeOrder.isPending ? 'Processing…' : 'Pay Now'}
+            {placeOrder.isPending ? 'Processing…' : 'Pay now'}
           </Button>
           <Button size="lg" variant="secondary" onClick={() => navigate('/checkout')}>
             Cancel
           </Button>
         </div>
-      </Card>
+      </div>
     </Container>
   )
 }
