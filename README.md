@@ -141,4 +141,4 @@ plan, task list and a feature-parity checklist that maps every 2017 feature to i
 
 ## License
 
-See [LICENSE](LICENSE). The original 2017 license is kept in [`License/FEx_License.pdf`](License/FEx_License.pdf).
+See [LICENSE](LICENSE).
