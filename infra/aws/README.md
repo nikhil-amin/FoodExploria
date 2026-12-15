@@ -16,11 +16,14 @@ The policies the scripts use are the JSON files in [`deploy/aws`](../../deploy/a
 [`lib.sh`](lib.sh). To use other names, copy [`settings.example.env`](settings.example.env) to
 `settings.env` and edit it, or change one for a single run, for example `BUCKET=other-name ./setup.sh --dry-run`.
 
-## Where to run them
+## What you need
 
-**AWS CloudShell is the easiest.** Open the AWS console in the `foodexploria` project and choose the
-CloudShell icon at the top. It's already signed in to the project, Region `ap-southeast-2`, and has the AWS
-CLI and git. Then:
+- **The AWS CLI (v2)**, signed in with `aws login` to the `foodexploria` project. No access keys needed for you.
+- **A bash terminal with `jq`**: AWS CloudShell, macOS, Linux, or WSL on Windows. The scripts don't run
+  in Command Prompt or PowerShell.
+
+CloudShell (the icon at the top of the AWS console) already has all of this and is signed in to the project.
+Then:
 
 ```bash
 git clone https://github.com/nikhil-amin/FoodExploria.git
@@ -28,12 +31,8 @@ cd FoodExploria/infra/aws
 ./status.sh
 ```
 
-If `jq` is missing there, install it with `sudo dnf install -y jq`.
-
-**On your own computer** you need bash (on Windows, use WSL), [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)
-and `jq`. Sign in with `aws login` and pick the `foodexploria` project in the browser. No access keys
-needed for you. If you have more than one project, add `EXPECTED_ACCOUNT=<the project's account ID>` in
-front of a command and the script stops if it's pointed at the wrong one.
+If you have more than one project, add `EXPECTED_ACCOUNT=<the project's account ID>` in front of a command
+and the script stops if it's pointed at the wrong one.
 
 ## Set it up
 
