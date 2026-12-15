@@ -26,7 +26,7 @@ echo "$(date -u +%FT%TZ) wrote $file ($(du -h "$file" | cut -f1))"
 
 # Upload with the official AWS CLI image, so the server needs no AWS CLI install.
 docker run --rm -i \
-  -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION="${S3_REGION:-ap-south-1}" \
+  -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION="${S3_REGION:-ap-southeast-2}" \
   amazon/aws-cli s3 cp - "s3://$S3_BUCKET/backups/$(basename "$file")" < "$file"
 echo "$(date -u +%FT%TZ) uploaded to s3://$S3_BUCKET/backups/"
 

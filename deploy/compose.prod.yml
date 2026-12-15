@@ -39,7 +39,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       STORAGE_TYPE: s3
       S3_BUCKET: ${S3_BUCKET:?Set S3_BUCKET in .env}
-      S3_REGION: ${S3_REGION:-ap-south-1}
+      S3_REGION: ${S3_REGION:-ap-southeast-2}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID in .env}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in .env}
       COOKIE_SECURE: "true"

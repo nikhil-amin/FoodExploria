@@ -18,7 +18,7 @@ GitHub Actions: CI passes on master ─▶ build images ─▶ push to ghcr.io �
 
 | What | AWS service | Cost |
 | --- | --- | --- |
-| Server, 2 GB memory, 60 GB disk, static IP, 1.5 TB transfer in Mumbai | Lightsail | $12 a month |
+| Server, 2 GB memory, 60 GB disk, static IP, 1.5 TB transfer in Sydney | Lightsail | $12 a month |
 | Dish photos and backups | S3 | a few cents a month at this size |
 | Certificates | Let's Encrypt via Caddy | free |
 | Images | GitHub Container Registry | free |
@@ -42,10 +42,10 @@ The deploy workflow (`.github/workflows/deploy.yml`) copies the first three serv
 
 The full beginner walkthrough, with the console clicks for each step, is in the guide shared with this PR.
 
-1. Lock down the AWS account: MFA on the root user, an everyday admin user, a monthly budget alert.
-2. Create the S3 bucket in `ap-south-1`, add `aws/bucket-policy.json` and the lifecycle rule.
+1. In AWS Settings, create a project named `foodexploria` (one project per app), turn on MFA for your AWS Builder ID, and add a monthly budget alert.
+2. Create the S3 bucket in your project's Region (`ap-southeast-2`, Sydney), add `aws/bucket-policy.json` and the lifecycle rule.
 3. Create an IAM user for the app with only `aws/app-user-policy.json` and make one access key.
-4. Create a Lightsail instance (Ubuntu 24.04, 2 GB, Mumbai), attach a static IP, open port 443.
+4. Create a Lightsail instance (Ubuntu 24.04, 2 GB, Sydney), attach a static IP, open port 443.
 5. Copy `server-setup.sh` to the server and run it; then copy the three server files and fill in `.env`.
 6. Add an `A` record for `foodexploria` pointing at the static IP wherever the domain's DNS is managed.
 7. Add the deploy variables and secrets listed at the top of `deploy.yml` in the repository settings.
