@@ -1,0 +1,24 @@
+# OS and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
+
+# Backend
+backend/.gradle/
+backend/build/
+backend/data/
+
+# Frontend
+node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+frontend/blob-report/
+
+# Local environment
+.env
+.env.*
+!.env.example

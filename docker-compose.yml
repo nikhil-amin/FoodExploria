@@ -1,0 +1,46 @@
+# Runs the whole app locally: PostgreSQL, the Spring Boot API and the React site behind nginx.
+# Open http://localhost:8081 once all three are healthy. Demo accounts are listed in the README.
+name: foodexploria
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: foodexploria
+      POSTGRES_USER: foodexploria
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-foodexploria}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U foodexploria -d foodexploria"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/foodexploria
+      DB_USERNAME: foodexploria
+      DB_PASSWORD: ${DB_PASSWORD:-foodexploria}
+      STORAGE_TYPE: local
+      COOKIE_SECURE: "false"
+    volumes:
+      - uploads:/app/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "${APP_PORT:-8081}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  db-data:
+  uploads:
