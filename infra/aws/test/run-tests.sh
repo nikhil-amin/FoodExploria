@@ -91,7 +91,7 @@ run "$SCRIPTS/server.sh" --yes --github --deploy
 [[ -e "$FAKE_SSH_DIR/docker" ]] || fail "server-setup.sh didn't run"
 env_file="$FAKE_SSH_DIR/env"
 for want in '^S3_BUCKET=foodexploria-nikhil$' '^ACME_EMAIL=owner@example.com$' '^AWS_SECRET_ACCESS_KEY=fake-secret' \
-  '^DB_PASSWORD=made-on-the-server$' '^IMAGE_REGISTRY=ghcr.io/nikhil-amin$' '^APP_DOMAIN=foodexploria.nikhilamin.com$'; do
+  '^# database password: made with openssl on the server$' '^IMAGE_REGISTRY=ghcr.io/nikhil-amin$' '^APP_DOMAIN=foodexploria.nikhilamin.com$'; do
   grep -q "$want" "$env_file" || { cat "$env_file" >&2; fail ".env has no line like $want"; }
 done
 [[ "$(state '.users["foodexploria-app"].keys | length')" == 2 ]] || fail "no new key for the app"

@@ -34,7 +34,9 @@ elif ".env" in cmd:
         sys.exit(1)
     if os.path.exists(path("env")):
         sys.exit(3)
-    open(path("env"), "w").write(data + "DB_PASSWORD=made-on-the-server\n")
+    # The real command adds the database password with openssl on the server; note that it would.
+    made = "openssl rand -hex 32" in cmd
+    open(path("env"), "w").write(data + ("# database password: made with openssl on the server\n" if made else ""))
 elif "authorized_keys" in cmd:
     keep = [l for l in read("authorized_keys").splitlines() if not l.endswith(" foodexploria-deploy")]
     open(path("authorized_keys"), "w").write("".join(l + "\n" for l in keep) + data)
