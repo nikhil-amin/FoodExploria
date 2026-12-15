@@ -56,7 +56,8 @@ test('a new manager adds a restaurant, then adds, edits and deletes a dish', asy
 
 test('a demo manager sees orders for their restaurant only', async ({ page }) => {
   await login(page, 'manager', 'meera.manager')
-  await page.getByRole('link', { name: 'Orders', exact: true }).click()
+  // The tab's name gains a count ("Orders 3 new") once new orders load, so match its start.
+  await page.getByRole('navigation', { name: 'Manager control panel' }).getByRole('link', { name: /^Orders\b/ }).click()
   const orders = page.getByTestId('manager-order')
   await expect(orders.first()).toBeVisible()
   await expect(orders.first().locator('a[href^="tel:"]')).toBeVisible()
