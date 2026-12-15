@@ -83,8 +83,9 @@ over HTTPS.
 merge to master ──▶ CI ──▶ Deploy: build images ──▶ ghcr.io ──▶ server pulls and restarts ──▶ HTTPS check
 ```
 
-The server files, the AWS policies and the setup steps are in [`deploy/`](deploy); start with
-[`deploy/README.md`](deploy/README.md).
+Everything for the live site is in [`deploy/`](deploy): one command, `deploy/setup.sh`, builds the
+whole AWS setup, and other scripts pause, restore or remove it and give or take away someone's access.
+Start with [`deploy/README.md`](deploy/README.md).
 
 ## What changed from 2017
 

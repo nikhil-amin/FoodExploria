@@ -1,0 +1,36 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SeeTheServer",
+      "Effect": "Allow",
+      "Action": [
+        "lightsail:GetBundles",
+        "lightsail:GetInstance",
+        "lightsail:GetInstanceMetricData",
+        "lightsail:GetInstancePortStates",
+        "lightsail:GetInstanceSnapshot",
+        "lightsail:GetInstanceSnapshots",
+        "lightsail:GetInstanceState",
+        "lightsail:GetInstances",
+        "lightsail:GetOperations",
+        "lightsail:GetStaticIp",
+        "lightsail:GetStaticIps"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ListDishPhotos",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::YOUR-BUCKET-NAME",
+      "Condition": { "StringLike": { "s3:prefix": ["dishes/", "dishes/*"] } }
+    },
+    {
+      "Sid": "ReadDishPhotos",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::YOUR-BUCKET-NAME/dishes/*"
+    }
+  ]
+}
