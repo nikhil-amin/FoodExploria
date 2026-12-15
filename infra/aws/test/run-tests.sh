@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# Tests the infra/aws scripts against a pretend AWS account (test/fake-aws). Nothing reaches AWS.
+#   bash infra/aws/test/run-tests.sh
+# Needs bash, jq and python3; runs shellcheck too if it's installed. If the real AWS CLI is installed,
+# it also checks that every command the scripts sent is one the CLI accepts (offline, see the end).
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPTS="$(cd "$HERE/.." && pwd)"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+export AWS_BIN="$HERE/fake-aws" FAKE_AWS_STATE="$WORK/state.json" FAKE_AWS_LOG="$WORK/calls.log"
+export KEY_DIR="$WORK/keys" CLOUDFLARE_API_TOKEN=""
+mkdir -p "$KEY_DIR"
+chmod +x "$AWS_BIN"
+
+passed=0
+pass() { passed=$((passed + 1)); printf '  ok  %s\n' "$*"; }
+fail() { printf '  FAIL %s\n' "$*" >&2; exit 1; }
+state() { jq -r "$1" "$FAKE_AWS_STATE"; }
+calls() { wc -l < "$FAKE_AWS_LOG" | tr -d ' '; }
+writes_since() { tail -n +"$(($1 + 1))" "$FAKE_AWS_LOG" \
+  | grep -cE '"(create|put|attach|allocate|delete|release|detach|stop|add|remove|tag)-' || true; }
+run() { "$@" > "$WORK/out.txt" 2>&1 || { cat "$WORK/out.txt" >&2; fail "$* exited with an error"; }; }
+run_fails() { if "$@" > "$WORK/out.txt" 2>&1; then cat "$WORK/out.txt" >&2; fail "$* should have stopped"; fi; }
+said() { grep -q -- "$1" "$WORK/out.txt" || { cat "$WORK/out.txt" >&2; fail "expected output: $1"; }; }
+
+echo "shellcheck"
+if command -v shellcheck >/dev/null; then
+  (cd "$SCRIPTS" && shellcheck -x -s bash ./*.sh test/run-tests.sh) && pass "no warnings"
+else
+  echo "  (skipped, shellcheck isn't installed)"
+fi
+
+echo "setup.sh on an empty account"
+before="$(calls 2>/dev/null || echo 0)"
+run "$SCRIPTS/setup.sh" --dry-run
+[[ ! -f "$FAKE_AWS_STATE" || "$(state '.buckets | length')" == 0 ]] || fail "dry run created a bucket"
+[[ "$(writes_since "$before")" == 0 ]] || fail "dry run sent a write call"
+said "\[dry run\] aws lightsail create-instances"
+pass "--dry-run changes nothing and shows the creates"
+
+run "$SCRIPTS/setup.sh" --yes --new-app-key
+[[ "$(state '.buckets["foodexploria-nikhil"] != null')" == true ]] || fail "no bucket"
+[[ "$(state '.users["foodexploria-app"].policies[0]')" == *":policy/foodexploria-app-s3" ]] || fail "app policy not attached"
+[[ "$(state '.instances.foodexploria.state')" == running ]] || fail "server not running"
+[[ "$(state '.instances.foodexploria.ports | join(",")')" == "22,80,443" ]] || fail "ports wrong"
+[[ "$(state '.ips["foodexploria-ip"].attachedTo')" == foodexploria ]] || fail "static IP not attached"
+pass "creates bucket, app user and policy, server, ports and attached static IP"
+key_file="$(ls "$KEY_DIR"/foodexploria-app-access-key-*.csv)"
+[[ "$(stat -c %a "$key_file")" == 600 ]] || fail "key file isn't private"
+grep -q fake-secret "$key_file" || fail "key file has no secret"
+! grep -q fake-secret "$WORK/out.txt" || fail "secret printed to the screen"
+said "secret   DEPLOY_KNOWN_HOSTS   203.0.113.10 ssh-ed25519 AAAAC3NzaFAKEKEY"
+said "The server is new and empty"
+pass "app key saved only to a private file; known_hosts line from AWS's host key"
+
+before="$(calls)"
+run "$SCRIPTS/setup.sh" --yes
+[[ "$(grep -cE '"create-(bucket|user|instances|policy|access-key)"|"allocate-static-ip"' <(tail -n +"$((before + 1))" "$FAKE_AWS_LOG"))" == 0 ]] \
+  || fail "second run created something again"
+said "Has 1 access key(s)"
+pass "running it again creates nothing new"
+
+KEY_DIR="$SCRIPTS" run_fails "$SCRIPTS/setup.sh" --yes --new-app-key
+said "KEY_DIR is inside the repository"
+pass "refuses to save a key inside the repository"
+
+echo "access.sh"
+run "$SCRIPTS/access.sh" grant ravi --yes
+[[ "$(state '.users["foodexploria-ravi"].groups | join(",")')" == foodexploria-viewers ]] || fail "ravi not a viewer"
+[[ "$(state '.users["foodexploria-ravi"].path')" == /foodexploria-people/ ]] || fail "wrong path"
+[[ "$(state '.groups["foodexploria-operators"].policies | length')" == 2 ]] || fail "operators should have 2 policies"
+ls "$KEY_DIR"/foodexploria-ravi-access-key-*.csv >/dev/null || fail "no key file for ravi"
+pass "grant makes a viewer with a key"
+
+run "$SCRIPTS/access.sh" grant ravi operator --yes
+[[ "$(state '.users["foodexploria-ravi"].groups | join(",")')" == foodexploria-operators ]] || fail "not moved to operators"
+[[ "$(state '.users["foodexploria-ravi"].keys | length')" == 1 ]] || fail "should keep one key"
+pass "grant again changes the level and keeps the key"
+
+run "$SCRIPTS/access.sh" list
+said "ravi: operator; key ending"
+pass "list shows level and key"
+
+run_fails "$SCRIPTS/access.sh" grant app --yes
+run_fails "$SCRIPTS/access.sh" grant 'Bad Name' --yes
+pass "refuses the app's name and bad names"
+
+before="$(calls)"
+run "$SCRIPTS/access.sh" revoke ravi --dry-run
+[[ "$(writes_since "$before")" == 0 ]] || fail "dry-run revoke wrote"
+run "$SCRIPTS/access.sh" revoke ravi --yes
+[[ "$(state '.users["foodexploria-ravi"]')" == null ]] || fail "ravi still exists"
+[[ "$(state '.users["foodexploria-app"] != null')" == true ]] || fail "app user touched"
+pass "revoke deletes the person's user and key, and nothing else"
+
+echo "teardown.sh and back"
+run "$SCRIPTS/teardown.sh" --dry-run
+[[ "$(state '.instances.foodexploria.state')" == running ]] || fail "dry run touched the server"
+run "$SCRIPTS/teardown.sh" --yes
+[[ "$(state '.instances | length')" == 0 ]] || fail "server still there"
+[[ "$(state '.ips | length')" == 0 ]] || fail "static IP not released"
+snap="$(state '.snapshots | keys[0]')"
+[[ "$snap" == foodexploria-* ]] || fail "no snapshot"
+grep -q '"stop-instance"' "$FAKE_AWS_LOG" || fail "didn't stop before the snapshot"
+[[ "$(state '.buckets | length')" == 1 && "$(state '.users | length')" == 1 ]] || fail "pause removed the bucket or app user"
+said "setup.sh --from-snapshot $snap"
+pass "pause stops, snapshots, deletes the server, releases the IP, keeps data"
+
+run_fails "$SCRIPTS/setup.sh" --yes
+said "--from-snapshot <name>"
+pass "setup won't silently start empty when snapshots exist"
+
+run "$SCRIPTS/setup.sh" --yes --from-snapshot "$snap"
+[[ "$(state '.instances.foodexploria.from')" == "$snap" ]] || fail "not restored from the snapshot"
+[[ "$(state '.ips["foodexploria-ip"].attachedTo')" == foodexploria ]] || fail "IP not attached after restore"
+said "came back from the snapshot"
+pass "restores from the snapshot with a new static IP"
+
+printf 'no\n' | run_fails "$SCRIPTS/teardown.sh" --yes --no-snapshot
+[[ "$(state '.instances | length')" == 1 ]] || fail "deleted without the typed name"
+pass "--no-snapshot needs the server's name typed"
+
+echo "teardown.sh --everything"
+run "$SCRIPTS/access.sh" grant mia --yes
+printf 'foodexploria\nnope\nfoodexploria-app\n' > "$WORK/answers"
+run "$SCRIPTS/teardown.sh" --yes --everything < "$WORK/answers"
+[[ "$(state '.snapshots | length')" == 0 ]] || fail "snapshots kept"
+[[ "$(state '.buckets | length')" == 1 ]] || fail "bucket deleted without typing its name"
+[[ "$(state '.users | length')" == 0 && "$(state '.groups | length')" == 0 ]] || fail "users or groups left"
+[[ "$(state '.policies | length')" == 0 ]] || fail "policies left"
+pass "deletes only what was confirmed by typing; removes people, groups and policies"
+printf 'foodexploria-nikhil\n' | run "$SCRIPTS/teardown.sh" --yes --everything
+[[ "$(state '.buckets | length')" == 0 ]] || fail "bucket not deleted"
+pass "bucket goes only after its name is typed, and is emptied first"
+
+run "$SCRIPTS/status.sh"
+said "No server called foodexploria"
+pass "status works on an empty account"
+
+if command -v aws >/dev/null && [[ "${SKIP_CLI_CHECK:-}" != 1 ]]; then
+  echo "AWS CLI accepts every command the scripts sent"
+  # Each call goes to a closed local port: the CLI checks the options first, then fails to connect.
+  # "Could not connect" means the options were fine; anything else means a wrong command or option.
+  bad=0
+  sort -u "$FAKE_AWS_LOG" > "$WORK/unique.log"
+  while IFS= read -r line; do
+    mapfile -d '' -t argv < <(jq -j '.[] | ., "\u0000"' <<<"$line")
+    [[ "${argv[4]:-}" == s3 || "${argv[3]:-}" == s3 ]] && continue   # s3 rm/ls are high-level commands
+    err="$(AWS_ACCESS_KEY_ID=x AWS_SECRET_ACCESS_KEY=x AWS_MAX_ATTEMPTS=1 \
+      timeout 20 aws --endpoint-url http://127.0.0.1:9 "${argv[@]}" 2>&1 >/dev/null || true)"
+    if ! grep -q 'Could not connect' <<<"$err"; then
+      printf '  rejected: aws %s\n    %s\n' "${argv[*]:4}" "$(head -n 3 <<<"$err")" >&2
+      bad=1
+    fi
+  done < "$WORK/unique.log"
+  (( bad == 0 )) || fail "the AWS CLI rejected some commands"
+  pass "$(wc -l < "$WORK/unique.log" | tr -d ' ') distinct calls accepted"
+fi
+
+echo "All $passed checks passed."

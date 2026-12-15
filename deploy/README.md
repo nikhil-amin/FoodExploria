@@ -35,6 +35,8 @@ GitHub Actions: CI passes on master ─▶ build images ─▶ push to ghcr.io �
 | `aws/bucket-policy.json` | S3 bucket policy | Lets anyone read photos under `dishes/`, nothing else |
 | `aws/app-user-policy.json` | IAM policy for the app's user | Lets the app write photos and backups, nothing else |
 | `aws/backups-lifecycle.json` | S3 lifecycle rule | Deletes backups after 30 days |
+| `aws/people-viewer-policy.json` | IAM policy, used by `infra/aws/access.sh` | Lets a viewer see the server and dish photos |
+| `aws/people-operator-policy.json` | IAM policy, used by `infra/aws/access.sh` | Lets an operator also restart and snapshot the server |
 
 The deploy workflow (`.github/workflows/deploy.yml`) copies the first three server files on every deploy.
 
@@ -68,7 +70,15 @@ Restore a backup into an empty database:
 gunzip -c ~/backups/foodexploria-<date>.sql.gz | docker compose -f compose.prod.yml exec -T db psql -U foodexploria foodexploria
 ```
 
+## Scripts for all of this
+
+[`infra/aws`](../infra/aws) has scripts that do steps 2 to 4 and 6 to 7 from the command line, pause the
+site to save money (snapshot, then delete the server and release the IP), bring it back from the
+snapshot, remove everything, and give or take away someone's access. See
+[`infra/aws/README.md`](../infra/aws/README.md).
+
 ## Tearing it down
 
-Delete the Lightsail instance and its static IP (an unattached static IP is billed), empty and delete the
-S3 bucket, delete the IAM user and its key, and remove the DNS record. Nothing else is left running.
+`infra/aws/teardown.sh` does this. By hand: delete the Lightsail instance and its static IP (an
+unattached static IP is billed), empty and delete the S3 bucket, delete the IAM user and its key, and
+remove the DNS record. Nothing else is left running.

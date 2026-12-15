@@ -84,7 +84,8 @@ merge to master ──▶ CI ──▶ Deploy: build images ──▶ ghcr.io �
 ```
 
 The server files, the AWS policies and the setup steps are in [`deploy/`](deploy); start with
-[`deploy/README.md`](deploy/README.md).
+[`deploy/README.md`](deploy/README.md). Scripts that set up, pause, restore or remove the AWS setup, and
+give or take away someone's access, are in [`infra/aws/`](infra/aws/README.md).
 
 ## What changed from 2017
 
