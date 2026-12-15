@@ -17,7 +17,7 @@
 #
 # Each person gets an IAM user called foodexploria-NAME with an access key for the AWS CLI. Users like
 # this can't sign in to the AWS console. To give someone full access with their own console sign-in,
-# invite them in AWS Settings > Team instead (see infra/aws/README.md).
+# invite them in AWS Settings > Team instead (see deploy/README.md).
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 VIEWERS="${APP}-viewers"

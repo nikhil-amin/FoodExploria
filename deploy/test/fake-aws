@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A pretend AWS CLI for testing the scripts in infra/aws without an AWS account.
+"""A pretend AWS CLI for testing the scripts in deploy/ without an AWS account.
 
 It keeps a small JSON file of what "exists" (FAKE_AWS_STATE), answers the calls the scripts make
 the way the real CLI does, and appends every call to FAKE_AWS_LOG so the tests can check them.

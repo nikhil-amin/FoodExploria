@@ -89,7 +89,7 @@ jobs:
         env:
           TARGET: ${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}
         run: |
-          scp -i ~/.ssh/deploy_key deploy/compose.prod.yml deploy/Caddyfile deploy/backup-db.sh \
+          scp -i ~/.ssh/deploy_key deploy/server/compose.prod.yml deploy/server/Caddyfile deploy/server/backup-db.sh \
             "$TARGET:foodexploria/"
 
       - name: Pull the new images and restart

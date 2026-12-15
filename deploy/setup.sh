@@ -1,28 +1,27 @@
 #!/usr/bin/env bash
-# Builds FoodExploria's AWS setup, or fills in whatever part of it is missing. Safe to run again:
-# anything that already exists is checked and left in place.
+# Builds FoodExploria's whole setup, or fills in whatever part of it is missing, then gets the server
+# ready (server.sh). Safe to run again: anything that already exists is checked and left in place.
 #
 #   ./setup.sh --dry-run                       show what it would do, change nothing
 #   ./setup.sh                                 build or check everything
-#   ./setup.sh --from-snapshot NAME            bring the server back from a snapshot teardown.sh made
+#   ./setup.sh --from-snapshot NAME            bring the server back from an older snapshot (by default a
+#                                              paused site comes back from its newest one)
 #   ./setup.sh --fresh                         make a new, empty server even if snapshots exist
-#   ./setup.sh --new-app-key                   also make a new access key for the app's IAM user
-#   ./setup.sh --github                        also set the deploy variables and DEPLOY_KNOWN_HOSTS with gh
-#   ./setup.sh --yes                           don't ask before creating the server (it costs money)
-#
-# With CLOUDFLARE_API_TOKEN set (Zone > DNS > Edit for your domain), it also points the site's
-# A record at the server. Without it, it tells you what to change in Cloudflare.
+#   ./setup.sh --yes                           don't ask before each change
+#   ./setup.sh --no-github                     print the GitHub settings instead of setting them
 #
 # What it makes, in the project's Region:
 #   S3 bucket      dish photos (public, dishes/) and database backups (private, deleted after 30 days)
 #   IAM user       the app's own user, allowed only to write those two folders
 #   Lightsail      Ubuntu 24.04 server, 2 GB, ports 22/80/443, a static IP, tag app=foodexploria
+#   GitHub         the deploy settings, with the GitHub CLI if it's signed in
+#   Cloudflare     the site's DNS record, if CLOUDFLARE_API_TOKEN is set
+# Then server.sh installs Docker on the server, writes its .env, adds the deploy key and the nightly
+# backup, and starts the first deploy.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 FROM_SNAPSHOT=""
 FRESH=0
-NEW_APP_KEY=0
-GITHUB=0
 CREATED_SERVER=""   # "fresh" or "snapshot" when this run made the server
 SERVER_IP=""
 
@@ -34,8 +33,6 @@ while (($#)); do
   case "$1" in
     --from-snapshot) [[ $# -ge 2 ]] || die "--from-snapshot needs a snapshot name"; FROM_SNAPSHOT="$2"; shift ;;
     --fresh) FRESH=1 ;;
-    --new-app-key) NEW_APP_KEY=1 ;;
-    --github) GITHUB=1 ;;
     -h|--help) usage ;;
     *) warn "unknown option $1"; usage 1 ;;
   esac
@@ -76,7 +73,7 @@ everyone on AWS). Pick another, for example BUCKET=${APP}-<your name>, in settin
 
 ensure_app_user() {
   step "IAM user $APP_USER for the app"
-  local arn keys
+  local arn
   arn="$(ensure_policy "$APP_POLICY" "$POLICY_DIR/app-user-policy.json" \
     "Lets the FoodExploria app write dish photos and database backups")"
   if exists iam get-user --user-name "$APP_USER"; then
@@ -87,26 +84,7 @@ ensure_app_user() {
   fi
   aws_write iam attach-user-policy --user-name "$APP_USER" --policy-arn "$arn"
 
-  keys=0
-  if exists iam get-user --user-name "$APP_USER"; then
-    keys="$(aws_read iam list-access-keys --user-name "$APP_USER" | jq '.AccessKeyMetadata | length')"
-  fi
-  if (( NEW_APP_KEY )); then
-    (( keys < 2 )) || die "$APP_USER already has 2 access keys, the most AWS allows. Delete the old one first:
-  aws iam list-access-keys --user-name $APP_USER
-  aws iam delete-access-key --user-name $APP_USER --access-key-id <old key id>"
-    if (( DRY_RUN )); then
-      aws_write iam create-access-key --user-name "$APP_USER"
-    else
-      new_access_key "$APP_USER"
-      note "Put the two values in AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in ~/foodexploria/.env on the"
-      note "server and restart the app. Then delete this file, and the app's older key if it had one."
-    fi
-  elif (( keys == 0 )); then
-    note "The app has no access key yet. Run again with --new-app-key to make one."
-  else
-    ok "Has $keys access key(s); left as they are"
-  fi
+  return 0
 }
 
 ensure_server() {
@@ -125,11 +103,13 @@ ensure_server() {
       || die "there's no snapshot called $FROM_SNAPSHOT. Snapshots of $INSTANCE:
 ${snapshots:-  (none)}"
   elif [[ -n "$snapshots" && "$FRESH" == 0 ]]; then
-    say "There's no server, but there are snapshots of it, newest first:"
+    # A paused site comes back from its newest snapshot, with its data, unless you pick another.
+    FROM_SNAPSHOT="$(head -n1 <<<"$snapshots" | cut -d' ' -f1)"
+    say "    There's no server, but there are snapshots of it, newest first:"
     # shellcheck disable=SC2001  # indents every line
-    sed 's/^/  /' <<<"$snapshots"
-    die "run again with --from-snapshot <name> to bring the server and its data back,
-or with --fresh to start with an empty server."
+    sed 's/^/      /' <<<"$snapshots"
+    note "Bringing it back from the newest one. For an older one use --from-snapshot NAME;"
+    note "for an empty server instead, --fresh."
   fi
 
   bundle="$(aws_read lightsail get-bundles | jq -c --arg b "$BUNDLE" '.bundles[] | select(.bundleId == $b)')"
@@ -254,14 +234,13 @@ ensure_github() {
   local line
   line="$(known_hosts_line)"
   if (( GITHUB )); then
-    command -v gh >/dev/null || die "--github needs the GitHub CLI (gh), signed in with: gh auth login"
-    gh variable set DEPLOY_HOST --body "$SERVER_IP" --repo "$GITHUB_REPO"
-    gh variable set DEPLOY_USER --body ubuntu --repo "$GITHUB_REPO"
-    gh variable set APP_DOMAIN --body "$DOMAIN" --repo "$GITHUB_REPO"
-    printf '%s\n' "$line" | gh secret set DEPLOY_KNOWN_HOSTS --repo "$GITHUB_REPO"
+    "$GH_BIN" variable set DEPLOY_HOST --body "$SERVER_IP" --repo "$GITHUB_REPO" </dev/null
+    "$GH_BIN" variable set DEPLOY_USER --body ubuntu --repo "$GITHUB_REPO" </dev/null
+    "$GH_BIN" variable set APP_DOMAIN --body "$DOMAIN" --repo "$GITHUB_REPO" </dev/null
+    printf '%s\n' "$line" | "$GH_BIN" secret set DEPLOY_KNOWN_HOSTS --repo "$GITHUB_REPO"
     ok "Set DEPLOY_HOST, DEPLOY_USER, APP_DOMAIN and DEPLOY_KNOWN_HOSTS"
   else
-    note "In GitHub, Settings > Secrets and variables > Actions (or run again with --github):"
+    note "In GitHub, Settings > Secrets and variables > Actions (or sign in with: gh auth login, and run again):"
     note "  variable DEPLOY_HOST          $SERVER_IP"
     note "  variable DEPLOY_USER          ubuntu"
     note "  variable APP_DOMAIN           $DOMAIN"
@@ -269,22 +248,23 @@ ensure_github() {
   fi
 }
 
-next_steps() {
-  step "What's left for you"
-  case "$CREATED_SERVER" in
-    fresh)
-      say "  The server is new and empty. To install Docker, write its .env, add the deploy key and the"
-      say "  nightly backup, and start the first deploy:"
-      say "    ACME_EMAIL=you@example.com ./server.sh --github --deploy"
-      say "  To bring back old data, restore a backup from s3://$BUCKET/backups/ (deploy/README.md)." ;;
-    snapshot)
-      say "  The server came back from the snapshot with its database, .env, deploy key and backup cron."
-      say "  Once DNS and DEPLOY_HOST point at $SERVER_IP, the site works again; the app starts on boot."
-      say "  Run the Deploy workflow once to be sure it's on the newest version: gh workflow run deploy.yml" ;;
-    *)
-      say "  Nothing new was made on the server side, so nothing else is needed." ;;
-  esac
-  return 0
+prepare_server() {
+  if ! exists lightsail get-instance --instance-name "$INSTANCE"; then
+    step "Server software, .env, deploy key and backup"
+    if (( DRY_RUN )); then
+      note "[dry run] once the server exists, server.sh installs Docker, writes .env, adds the deploy key"
+      note "and the nightly backup, and starts the first deploy"
+    else
+      note "There's no server yet, so this waits until you run setup.sh again and make one."
+    fi
+    return 0
+  fi
+  local args=()
+  (( DRY_RUN )) && args+=(--dry-run)
+  (( ASSUME_YES )) && args+=(--yes)
+  (( NO_GITHUB )) && args+=(--no-github)
+  [[ -n "$CREATED_SERVER" ]] && args+=(--deploy)
+  "$SCRIPT_DIR/server.sh" --from-setup ${args[@]+"${args[@]}"}
 }
 
 preflight
@@ -295,4 +275,4 @@ ensure_ports
 ensure_static_ip
 ensure_dns
 ensure_github
-next_steps
+prepare_server

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-time setup for a fresh Ubuntu 24.04 server (for example a Lightsail instance).
-# Run it on the server as the default user:  bash server-setup.sh
+# deploy/server.sh runs it for you. By hand, on the server as the default user:  bash install.sh
 # It installs Docker, adds 2 GB of swap, turns on automatic security updates and makes ~/foodexploria.
 set -euo pipefail
 
@@ -43,4 +43,4 @@ mkdir -p "$HOME/foodexploria" "$HOME/backups"
 
 echo
 echo "Done. Log out and back in once so your user can run docker without sudo."
-echo "Then put compose.prod.yml, Caddyfile and .env in ~/foodexploria (see deploy/README.md)."
+echo "deploy/server.sh writes ~/foodexploria/.env, and the Deploy workflow copies the other files there."

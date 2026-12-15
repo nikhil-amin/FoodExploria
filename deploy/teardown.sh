@@ -6,12 +6,12 @@
 #   ./teardown.sh --everything     pause, then also offer to delete the snapshots, the S3 bucket (photos
 #                                  and backups), the app's IAM user and everyone's access
 #   ./teardown.sh --no-snapshot    delete the server without a snapshot (asks you to type its name)
-#   ./teardown.sh --github         also clear DEPLOY_HOST in GitHub, so deploys skip while it's down
+#   ./teardown.sh --no-github      don't clear DEPLOY_HOST in GitHub even if the GitHub CLI is signed in
 #   ./teardown.sh --yes            don't ask the plain yes/no questions (deleting data still needs typing)
 #
 # Why delete and not just stop: Lightsail bills a stopped server the same as a running one, and an
-# unattached static IP costs extra. A snapshot costs about $0.05 per GB a month, and setup.sh
-# --from-snapshot brings the server back with its data. The new server gets a new IP address.
+# unattached static IP costs extra. A snapshot costs about $0.05 per GB a month, and running setup.sh
+# again brings the server back from it with its data. The new server gets a new IP address.
 #
 # With CLOUDFLARE_API_TOKEN set, it also deletes the site's A record, so the name doesn't point at an
 # address AWS may give to someone else. Without it, it reminds you to delete the record yourself.
@@ -19,10 +19,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 EVERYTHING=0
 SNAPSHOT=1
-GITHUB=0
 SNAPSHOT_NAME=""
 
-usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 parse_common_flags "$@"
 set -- ${REST_ARGS[@]+"${REST_ARGS[@]}"}
@@ -30,7 +29,6 @@ while (($#)); do
   case "$1" in
     --everything) EVERYTHING=1 ;;
     --no-snapshot) SNAPSHOT=0 ;;
-    --github) GITHUB=1 ;;
     -h|--help) usage ;;
     *) warn "unknown option $1"; usage 1 ;;
   esac
@@ -100,12 +98,15 @@ dns_down() {
 }
 
 github_down() {
-  (( GITHUB )) || return 0
   step "GitHub deploys"
+  if (( !GITHUB )); then
+    note "The GitHub CLI isn't signed in here, so delete the DEPLOY_HOST variable in $GITHUB_REPO yourself"
+    note "(Settings > Secrets and variables > Actions > Variables). Deploys skip while it's gone."
+    return 0
+  fi
   if (( DRY_RUN )); then note "[dry run] would delete the DEPLOY_HOST variable"; return 0; fi
-  command -v gh >/dev/null || die "--github needs the GitHub CLI (gh), signed in with: gh auth login"
-  gh variable delete DEPLOY_HOST --repo "$GITHUB_REPO" || true
-  ok "Cleared DEPLOY_HOST, so the Deploy workflow skips until setup.sh --github sets it again"
+  "$GH_BIN" variable delete DEPLOY_HOST --repo "$GITHUB_REPO" </dev/null || true
+  ok "Cleared DEPLOY_HOST, so the Deploy workflow skips until setup.sh sets it again"
 }
 
 snapshots_down() {
@@ -168,7 +169,7 @@ if (( EVERYTHING )); then
   say "deletes data for good: snapshots, the bucket and the app's user."
 else
   say "This pauses FoodExploria to save money: the site goes offline until you run setup.sh"
-  say "--from-snapshot. The bucket, the app's user and people's access stay as they are."
+  say "again. The bucket, the app's user and people's access stay as they are."
 fi
 confirm "Go ahead?" || die "Stopped. Nothing was changed."
 
@@ -186,7 +187,7 @@ fi
 
 step "Done"
 if [[ -n "$SNAPSHOT_NAME" ]]; then
-  say "  To bring it back:  ./setup.sh --from-snapshot $SNAPSHOT_NAME --github"
+  say "  To bring it back with its data:  ./setup.sh   (it uses the newest snapshot, $SNAPSHOT_NAME)"
 fi
 say "  ./status.sh shows what's left and what it costs. The AWS project itself is closed in AWS"
 say "  Settings > Projects, if you want that too."

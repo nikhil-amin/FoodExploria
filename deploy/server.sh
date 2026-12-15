@@ -1,48 +1,49 @@
 #!/usr/bin/env bash
-# Gets the Lightsail server ready to run the app, over SSH, once setup.sh has made it. Safe to run
+# Gets the Lightsail server ready to run the app, over SSH. setup.sh runs this for you at the end,
+# so you only run it yourself to redo one of its steps, for example a new deploy key. Safe to run
 # again: it looks at the server first and skips every step that's already done.
 #
 #   ./server.sh --dry-run            show what it would do on the server, change nothing
 #   ./server.sh                      prepare the server, asking before each change
-#   ./server.sh --github             also save the deploy key in GitHub as DEPLOY_SSH_KEY (needs gh)
-#   ./server.sh --github --deploy    ...and then start the Deploy workflow
 #   ./server.sh --new-deploy-key     replace the deploy key even if the server has one
+#   ./server.sh --deploy             start the Deploy workflow at the end even if nothing changed
+#   ./server.sh --no-github          don't use the GitHub CLI even if it's signed in
 #   ./server.sh --yes                don't ask before each change
 #
 # It connects with a short-lived SSH key that Lightsail hands out, so there are no key files to keep, and:
-#   1. installs Docker, swap and security updates (deploy/server-setup.sh) if Docker isn't there yet
+#   1. installs Docker, swap and security updates (server/install.sh) if Docker isn't there yet
 #   2. writes ~/foodexploria/.env if there isn't one: a new random database password made on the server,
 #      a new access key for the app's IAM user, and the bucket, Region and domain. The key goes straight
 #      to the server; it's never shown or saved on your computer.
 #   3. makes a deploy key: its public half goes in the server's authorized_keys, its private half to
-#      GitHub as DEPLOY_SSH_KEY (with --github) or to a private file in KEY_DIR
+#      GitHub as DEPLOY_SSH_KEY, or to a private file in KEY_DIR if the GitHub CLI isn't signed in
 #   4. adds the nightly database backup to cron (BACKUP_CRON, in the server's time, which is UTC)
+#   5. starts the Deploy workflow if it changed anything and the GitHub CLI is signed in
 #
-# Writing .env needs ACME_EMAIL, the email Let's Encrypt sends certificate notices to, in settings.env
-# or the environment.
+# Writing .env needs ACME_EMAIL, the email Let's Encrypt sends certificate notices to. It asks you
+# for it if it isn't in settings.env.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-GITHUB=0
 DEPLOY=0
 NEW_DEPLOY_KEY=0
+FROM_SETUP=0
+CHANGED=0
 SSH_BIN="${SSH_BIN:-ssh}"
-GH_BIN="${GH_BIN:-gh}"
 
-usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 parse_common_flags "$@"
 set -- ${REST_ARGS[@]+"${REST_ARGS[@]}"}
 while (($#)); do
   case "$1" in
-    --github) GITHUB=1 ;;
     --deploy) DEPLOY=1 ;;
+    --from-setup) FROM_SETUP=1 ;;
     --new-deploy-key) NEW_DEPLOY_KEY=1 ;;
     -h|--help) usage ;;
     *) warn "unknown option $1"; usage 1 ;;
   esac
   shift
 done
-(( DEPLOY && !GITHUB )) && die "--deploy starts the workflow with gh, so it needs --github too"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -104,17 +105,27 @@ probe() {
 install_docker() {
   step "Docker, swap and security updates"
   if [[ "${HAS[docker]}" == yes ]]; then ok "Docker is already installed"; return 0; fi
-  if (( DRY_RUN )); then note "[dry run] run deploy/server-setup.sh on the server"; return 0; fi
-  confirm "Run deploy/server-setup.sh on $INSTANCE? It takes a few minutes." || { note "Skipped"; return 0; }
-  remote 'bash -s' < "$REPO_ROOT/deploy/server-setup.sh"
+  if (( DRY_RUN )); then note "[dry run] run server/install.sh on the server"; return 0; fi
+  confirm "Install Docker, swap and security updates on $INSTANCE? It takes a few minutes." || { note "Skipped"; return 0; }
+  remote 'bash -s' < "$SCRIPT_DIR/server/install.sh"
+  CHANGED=1
   ok "Done"
+}
+
+# Let's Encrypt emails this address about the site's certificate. Asked once if settings.env lacks it.
+ask_acme_email() {
+  [[ -n "${ACME_EMAIL:-}" ]] && return 0
+  if (( DRY_RUN )); then ACME_EMAIL="(you'll be asked for it)"; return 0; fi
+  [[ -t 0 ]] || die "set ACME_EMAIL in settings.env, the email Let's Encrypt sends certificate notices to"
+  read -r -p "    Your email, for Let's Encrypt's certificate notices: " ACME_EMAIL
+  [[ "$ACME_EMAIL" == *@*.* ]] || die "that doesn't look like an email address"
+  note "Tip: put ACME_EMAIL=$ACME_EMAIL in settings.env so you aren't asked again."
 }
 
 write_env() {
   step "The app's .env file on the server"
   if [[ "${HAS[env]}" == yes ]]; then ok "Already there; left as it is"; return 0; fi
-  [[ -n "${ACME_EMAIL:-}" ]] || die "set ACME_EMAIL (the email Let's Encrypt sends certificate notices to) in
-  settings.env or in front of the command, for example: ACME_EMAIL=you@example.com ./server.sh"
+  ask_acme_email
   exists iam get-user --user-name "$APP_USER" || die "there's no IAM user $APP_USER. Run ./setup.sh first."
   local keys
   keys="$(aws_read iam list-access-keys --user-name "$APP_USER" | jq '.AccessKeyMetadata | length')"
@@ -134,7 +145,7 @@ write_env() {
   # The database password is made on the server; the access key goes over SSH and nowhere else.
   # shellcheck disable=SC2016  # the quoted command runs on the server
   if ! {
-      printf '# Written by infra/aws/server.sh on %s. Never commit this file.\n' "$(date +%Y-%m-%d)"
+      printf '# Written by deploy/server.sh on %s. Never commit this file.\n' "$(date +%Y-%m-%d)"
       printf 'APP_DOMAIN=%s\nACME_EMAIL=%s\n' "$DOMAIN" "$ACME_EMAIL"
       printf 'S3_BUCKET=%s\nS3_REGION=%s\n' "$BUCKET" "$REGION"
       jq -r '"AWS_ACCESS_KEY_ID=\(.AccessKey.AccessKeyId)\nAWS_SECRET_ACCESS_KEY=\(.AccessKey.SecretAccessKey)"' <<<"$json"
@@ -147,6 +158,7 @@ write_env() {
     die "couldn't write .env on the server, so the new access key was deleted again"
   fi
   unset json
+  CHANGED=1
   ok "Written, readable only by the server's user. The app's new key ends in ${key_id: -4}."
 }
 
@@ -161,7 +173,6 @@ deploy_key() {
     return 0
   fi
   if (( GITHUB )); then
-    command -v "$GH_BIN" >/dev/null || die "--github needs the GitHub CLI (gh), signed in with: gh auth login"
     confirm "Make a new deploy key? It replaces DEPLOY_SSH_KEY in $GITHUB_REPO." || { note "Skipped"; return 0; }
   else
     confirm "Make a new deploy key? You save its private half as DEPLOY_SSH_KEY in GitHub yourself." \
@@ -172,6 +183,7 @@ deploy_key() {
   remote "set -e; umask 077; mkdir -p ~/.ssh; touch ~/.ssh/authorized_keys
     { grep -v ' ${APP}-deploy\$' ~/.ssh/authorized_keys || true; cat; } > ~/.ssh/authorized_keys.new
     mv ~/.ssh/authorized_keys.new ~/.ssh/authorized_keys" < "$WORK/deploy.pub"
+  CHANGED=1
   ok "Public half added to the server's authorized_keys"
   if (( GITHUB )); then
     "$GH_BIN" secret set DEPLOY_SSH_KEY --repo "$GITHUB_REPO" < "$WORK/deploy"
@@ -181,7 +193,8 @@ deploy_key() {
     file="$(private_file "${APP}-deploy-key-$(date +%Y%m%d-%H%M%S)")"
     ( umask 077; cp "$WORK/deploy" "$file" )
     ok "Private half saved to $file (only you can read it)"
-    note "Paste it into GitHub as the DEPLOY_SSH_KEY secret, then delete the file."
+    note "Paste it into GitHub as the DEPLOY_SSH_KEY secret (Settings > Secrets and variables > Actions),"
+    note "then delete the file."
   fi
 }
 
@@ -192,19 +205,22 @@ backup_cron() {
   if (( DRY_RUN )); then note "[dry run] add to cron: $line"; return 0; fi
   confirm "Add the backup to cron ($BACKUP_CRON, server time UTC)?" || { note "Skipped"; return 0; }
   printf '%s\n' "$line" | remote '{ crontab -l 2>/dev/null || true; cat; } | crontab -'
+  CHANGED=1
   ok "Added: $line"
 }
 
+# The app goes on the server through the Deploy workflow, the same way every merge to master does.
 start_deploy() {
-  (( DEPLOY )) || return 0
+  (( DEPLOY || CHANGED || DRY_RUN )) || return 0
+  (( GITHUB )) || return 0
   step "Deploy"
-  if (( DRY_RUN )); then note "[dry run] gh workflow run deploy.yml --repo $GITHUB_REPO"; return 0; fi
+  if (( DRY_RUN )); then note "[dry run] if anything above changed: gh workflow run deploy.yml --repo $GITHUB_REPO"; return 0; fi
   confirm "Start the Deploy workflow in $GITHUB_REPO now?" || { note "Skipped"; return 0; }
   "$GH_BIN" workflow run deploy.yml --repo "$GITHUB_REPO" </dev/null
   ok "Started. Follow it in the Actions tab, or with: gh run watch --repo $GITHUB_REPO"
 }
 
-preflight
+if (( FROM_SETUP )); then preflight quiet; else preflight; fi
 connect
 probe
 install_docker
@@ -213,9 +229,12 @@ deploy_key
 backup_cron
 start_deploy
 
+(( DRY_RUN )) && exit 0
 step "What's left for you"
 if (( GITHUB )); then
-  say "  Nothing on the server. setup.sh --github sets the other deploy settings if you haven't yet."
+  say "  Nothing on the server or in GitHub. Once the Deploy workflow finishes and the DNS record"
+  say "  points at the server, the site is at https://$DOMAIN"
 else
-  say "  Save the deploy key in GitHub if this run made one, then run the Deploy workflow from the Actions tab."
+  say "  1. Save the deploy key in GitHub as DEPLOY_SSH_KEY, if this run made one (its file is named above)."
+  say "  2. Run the Deploy workflow from the Actions tab in $GITHUB_REPO."
 fi

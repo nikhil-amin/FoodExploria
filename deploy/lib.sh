@@ -1,5 +1,5 @@
 # shellcheck shell=bash disable=SC2034  # the settings here are used by the scripts that source it
-# Shared settings and helpers for the scripts in infra/aws. Not meant to be run on its own.
+# Shared settings and helpers for the scripts in deploy/. Not meant to be run on its own.
 #
 # Every setting below can be changed in two ways:
 #   - a settings file: copy settings.example.env to settings.env and edit it (or point AWS_SETTINGS
@@ -61,11 +61,14 @@ BACKUP_CRON="${BACKUP_CRON:-0 21 * * *}"            # nightly backup, server tim
 _owner="${GITHUB_REPO%%/*}"
 IMAGE_REGISTRY="${IMAGE_REGISTRY:-ghcr.io/${_owner,,}}"   # where the Deploy workflow pushes the images
 
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-POLICY_DIR="$REPO_ROOT/deploy/aws"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+POLICY_DIR="$SCRIPT_DIR/aws"
 
 DRY_RUN=0
 ASSUME_YES=0
+NO_GITHUB=0
+GITHUB=0                                            # 1 when the GitHub CLI is installed and signed in
+GH_BIN="${GH_BIN:-gh}"
 ACCOUNT_ID=""
 
 if [[ -t 1 ]]; then BOLD=$'\e[1m'; DIM=$'\e[2m'; RED=$'\e[31m'; GREEN=$'\e[32m'; RESET=$'\e[0m'
@@ -128,6 +131,7 @@ parse_common_flags() {
     case "$1" in
       --dry-run) DRY_RUN=1 ;;
       --yes|-y) ASSUME_YES=1 ;;
+      --no-github) NO_GITHUB=1 ;;
       *) REST_ARGS+=("$1") ;;
     esac
     shift
@@ -142,18 +146,29 @@ render() {
       -e "s/YOUR-APP-TAG/$APP/g" "$1"
 }
 
-# Checks the tools and shows which AWS account the script is about to change.
+# Checks the tools and shows which AWS account the script is about to change ("quiet" skips the
+# summary, for a script that another one runs).
 preflight() {
-  command -v "${AWS_BIN:-aws}" >/dev/null || die "the AWS CLI isn't installed. See infra/aws/README.md."
-  command -v jq >/dev/null || die "jq isn't installed. See infra/aws/README.md."
+  local quiet="${1:-}"
+  command -v "${AWS_BIN:-aws}" >/dev/null || die "the AWS CLI isn't installed. See deploy/README.md."
+  command -v jq >/dev/null || die "jq isn't installed. See deploy/README.md."
   local who
-  who="$(awscli sts get-caller-identity 2>&1)" || die "the AWS CLI isn't signed in. Run: aws login   (details in infra/aws/README.md)
+  who="$(awscli sts get-caller-identity 2>&1)" || die "the AWS CLI isn't signed in. Run: aws login   (details in deploy/README.md)
 $who"
   ACCOUNT_ID="$(jq -r .Account <<<"$who")"
-  [[ -f "$SETTINGS_FILE" ]] && say "${BOLD}Settings:${RESET} $SETTINGS_FILE"
-  say "${BOLD}AWS account:${RESET} $ACCOUNT_ID   ${BOLD}Region:${RESET} $REGION   ${BOLD}Signed in as:${RESET} $(jq -r .Arn <<<"$who")"
   if [[ -n "${EXPECTED_ACCOUNT:-}" && "$EXPECTED_ACCOUNT" != "$ACCOUNT_ID" ]]; then
     die "this is account $ACCOUNT_ID, but EXPECTED_ACCOUNT is $EXPECTED_ACCOUNT. Pick the foodexploria project in 'aws login'."
+  fi
+  if (( !NO_GITHUB )) && command -v "$GH_BIN" >/dev/null && "$GH_BIN" auth status >/dev/null 2>&1 </dev/null; then
+    GITHUB=1
+  fi
+  [[ -n "$quiet" ]] && return 0
+  [[ -f "$SETTINGS_FILE" ]] && say "${BOLD}Settings:${RESET} $SETTINGS_FILE"
+  say "${BOLD}AWS account:${RESET} $ACCOUNT_ID   ${BOLD}Region:${RESET} $REGION   ${BOLD}Signed in as:${RESET} $(jq -r .Arn <<<"$who")"
+  if (( GITHUB )); then
+    say "${BOLD}GitHub:${RESET} $GITHUB_REPO, through the GitHub CLI"
+  else
+    say "${BOLD}GitHub:${RESET} the GitHub CLI isn't signed in here, so GitHub settings are printed for you to add"
   fi
   (( DRY_RUN )) && say "${DIM}Dry run: nothing will be changed. Lines starting with [dry run] show what would happen.${RESET}"
   return 0

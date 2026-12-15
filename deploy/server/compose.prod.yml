@@ -4,7 +4,8 @@
 #                                                                                        └──▶ S3 bucket for dish photos
 #
 # The backend and frontend images are built by GitHub Actions and pulled from GitHub Container Registry,
-# so the server never compiles anything. Settings come from deploy/.env (copy .env.example and fill it in).
+# so the server never compiles anything. Settings come from ~/foodexploria/.env on the server, which
+# deploy/server.sh writes (see .env.example).
 # Run from this folder on the server:  docker compose -f compose.prod.yml up -d
 name: foodexploria
 
