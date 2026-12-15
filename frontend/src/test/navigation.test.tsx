@@ -9,17 +9,17 @@ describe('navigation and access', () => {
   it('shows sign-up and login menus to guests', async () => {
     renderApp('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })
-    expect(await within(nav).findByRole('button', { name: /Sign Up/ })).toBeInTheDocument()
-    expect(within(nav).getByRole('button', { name: /Login/ })).toBeInTheDocument()
-    expect(within(nav).queryByText('Food Zone')).not.toBeInTheDocument()
+    expect(await within(nav).findByRole('button', { name: /Sign up/ })).toBeInTheDocument()
+    expect(within(nav).getByRole('button', { name: /Log in/ })).toBeInTheDocument()
+    expect(within(nav).queryByTestId('cart-count')).not.toBeInTheDocument()
   })
 
   it('shows the Food Zone and cart to a customer', async () => {
     state.user = customer
     renderApp('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })
-    expect(await within(nav).findByRole('link', { name: 'Food Zone' })).toBeInTheDocument()
-    expect(within(nav).getByTestId('cart-count')).toHaveTextContent('0')
+    expect(await within(nav).findByTestId('cart-count')).toHaveTextContent('0')
+    expect(within(nav).getByRole('link', { name: 'Food Zone' })).toBeInTheDocument()
     expect(within(nav).queryByText('Manager Control Panel')).not.toBeInTheDocument()
   })
 
@@ -27,7 +27,7 @@ describe('navigation and access', () => {
     state.user = manager
     renderApp('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })
-    expect(await within(nav).findByRole('link', { name: 'Manager Control Panel' })).toBeInTheDocument()
+    expect(await within(nav).findByRole('link', { name: 'Manager panel' })).toBeInTheDocument()
     expect(within(nav).queryByText('Food Zone')).not.toBeInTheDocument()
   })
 
@@ -41,14 +41,14 @@ describe('navigation and access', () => {
       }),
     )
     const { user, router } = renderApp('/cart')
-    expect(await screen.findByRole('heading', { name: 'User Login' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Customer login' })).toBeInTheDocument()
     expect(router.state.location.search).toBe('?next=%2Fcart')
 
     await user.type(screen.getByLabelText('Username'), 'riya.customer')
     await user.type(screen.getByLabelText('Password'), 'demo1234')
-    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Login' }))
+    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Log in' }))
 
-    expect(await screen.findByRole('heading', { name: 'Your Shopping Cart' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Your cart' })).toBeInTheDocument()
     expect(loginBody).toEqual({ role: 'CUSTOMER', username: 'riya.customer', password: 'demo1234' })
   })
 
@@ -59,25 +59,26 @@ describe('navigation and access', () => {
       ),
     )
     const { user } = renderApp('/manager/login')
-    await screen.findByRole('heading', { name: 'Manager Login' })
+    await screen.findByRole('heading', { name: 'Manager login' })
     await user.type(screen.getByLabelText('Username'), 'nobody')
     await user.type(screen.getByLabelText('Password'), 'wrong-password')
-    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Login' }))
+    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Log in' }))
     expect(await screen.findByText('Username or password is invalid.')).toBeInTheDocument()
   })
 
   it('keeps customers out of the manager area', async () => {
     state.user = customer
     const { router } = renderApp('/manager/orders')
-    expect(await screen.findByRole('heading', { name: 'Food Exploria' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Food Zone', level: 1 })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/menu')
   })
 
   it('logs out and returns home', async () => {
     state.user = customer
     const { user, router } = renderApp('/menu')
-    await user.click(await screen.findByRole('button', { name: /Log Out/ }))
-    expect(await screen.findByRole('button', { name: /Sign Up/ })).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /Riya/ }))
+    await user.click(await screen.findByRole('menuitem', { name: /Log out/ }))
+    expect(await screen.findByRole('button', { name: /Sign up/ })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/')
   })
 

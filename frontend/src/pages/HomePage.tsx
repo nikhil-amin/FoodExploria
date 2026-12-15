@@ -1,95 +1,134 @@
+import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import deliveryIcon from '@/assets/delivery.png'
-import trackingIcon from '@/assets/location.png'
-import logo from '@/assets/logo.png'
-import minimumIcon from '@/assets/minimum.png'
+import { publicApi } from '@/api/endpoints'
+import { menuKey } from '@/api/queryKeys'
 import hero from '@/assets/slide002.jpg'
-import { Button } from '@/components/ui/button'
+import thali from '@/assets/slide001.jpg'
 import { homeFor, useMe } from '@/auth/useAuth'
-
-const promises = [
-  { icon: minimumIcon, title: 'No minimum order', text: 'Order any amount you want, no restrictions.' },
-  { icon: trackingIcon, title: 'An order number for every order', text: 'Keep it handy whenever you talk to us about your order.' },
-  { icon: deliveryIcon, title: 'Superfast delivery', text: 'Hot food delivered to your doorstep.' },
-]
+import { Button } from '@/components/ui/button'
+import { cn, landFor, plural } from '@/lib/utils'
 
 const steps = [
-  {
-    title: 'Open the Food Zone',
-    text: 'Log in and browse dishes from every restaurant on Food Exploria, from kathi rolls and thalis to pizzas and desserts.',
-  },
-  {
-    title: 'Choose your dishes',
-    text: 'Pick a quantity and add the dishes you have been waiting to enjoy to your cart. Change quantities any time before you check out.',
-  },
-  {
-    title: 'Check out and pay online or cash on delivery',
-    text: 'Hit Check Out, confirm your delivery address and choose how to pay. You get an order number for every restaurant you order from.',
-  },
+  { title: 'Open the Food Zone', text: 'Browse every restaurant on one map, from kathi rolls and thalis to pizzas and desserts.' },
+  { title: 'Fill one cart', text: 'Add dishes from as many restaurants as you like and change quantities any time.' },
+  { title: 'Check out once', text: 'Pay cash on delivery or with the demo online payment. Each restaurant gets its own order number.' },
+]
+
+const promises = [
+  { title: 'No minimum order', text: 'Order one roll or a feast.' },
+  { title: 'An order number for every restaurant', text: 'Keep it handy whenever you talk to us.' },
+  { title: 'Pay your way', text: 'Cash on delivery, or the clearly labelled demo payment.' },
 ]
 
 export function HomePage() {
   const { data: user } = useMe()
-  const orderLink = user ? homeFor(user.role) : '/login?next=%2Fmenu'
+  const menu = useQuery({ queryKey: menuKey, queryFn: publicApi.menu })
+  const orderLink = user ? homeFor(user.role) : '/menu'
+
+  const restaurants = [...new Map((menu.data ?? []).map((m) => [m.restaurantId, m.restaurantName])).entries()].map(([id, name]) => ({
+    id,
+    name,
+    dishes: menu.data!.filter((m) => m.restaurantId === id).length,
+  }))
+
   return (
     <>
-      <section className="relative isolate overflow-hidden bg-stone-900 text-white">
-        <img src={hero} alt="" className="absolute inset-0 -z-10 size-full object-cover opacity-40" />
-        <div className="mx-auto flex max-w-6xl flex-col items-center px-4 py-24 text-center sm:py-32">
-          <img src={logo} alt="Food Exploria logo" className="w-48 rounded-2xl shadow-xl ring-4 ring-white/80 sm:w-56" />
-          <h1 className="mt-6 text-4xl font-extrabold tracking-tight sm:text-6xl">Good Food is Good Mood</h1>
-          <p className="mt-4 text-xl text-stone-200">Feeling Hungry?</p>
-          <Button asChild size="lg" className="mt-6">
-            <Link to={orderLink}>Order Now</Link>
-          </Button>
-        </div>
-      </section>
-
-      <section aria-label="Why Food Exploria" className="mx-auto grid max-w-6xl gap-6 px-4 py-14 sm:grid-cols-3">
-        {promises.map((p) => (
-          <div key={p.title} className="flex flex-col items-center rounded-2xl bg-white p-6 text-center shadow-sm ring-1 ring-stone-200">
-            <img src={p.icon} alt="" className="size-16" />
-            <h2 className="mt-4 text-sm font-bold tracking-wide text-brand-800 uppercase">{p.title}</h2>
-            <p className="mt-2 text-sm text-stone-600">{p.text}</p>
+      <section className="relative isolate overflow-hidden">
+        <svg aria-hidden viewBox="0 0 800 600" preserveAspectRatio="none" className="absolute top-0 right-0 -z-10 h-[78%] w-full sm:h-full sm:w-[62%]">
+          <path d="M800 0V560C730 600 650 560 590 520C520 474 470 520 400 500C310 474 300 390 230 360C150 326 60 300 40 220C20 140 110 70 120 0Z" fill="#8ed462" />
+        </svg>
+        {/* Bleeds off the page edge, never cut flat by the next band. */}
+        <span aria-hidden className="lobe absolute bottom-10 -left-32 -z-10 hidden size-72 bg-pond lg:block" />
+        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 pt-10 pb-20 sm:pt-16 lg:grid-cols-[1.1fr_1fr] lg:pb-28">
+          <div>
+            <h1 className="display text-[clamp(3.5rem,11vw,7rem)]">Good Food is Good Mood</h1>
+            <p className="mt-6 max-w-md text-xl leading-snug">
+              Feeling hungry? Fill one cart from several local kitchens. Each restaurant gets its own order and order number.
+            </p>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <Button asChild size="lg" variant="ink" chip>
+                <Link to={orderLink}>Order now</Link>
+              </Button>
+              {!user && (
+                <Button asChild size="lg" variant="secondary">
+                  <Link to="/login#demo">Try a demo account</Link>
+                </Button>
+              )}
+            </div>
           </div>
-        ))}
-      </section>
-
-      <section className="mx-auto max-w-3xl px-4 py-6 text-stone-700">
-        <h2 className="text-center text-3xl font-bold text-ink">Welcome to Food Exploria</h2>
-        <div className="mt-6 space-y-4 leading-relaxed">
-          <p>
-            Remember the last time guests from Mangalore, Kerala or Chennai announced a surprise visit to your sweet
-            home? It is followed by sincere requests: let&apos;s have the famous biryani of Chennai, while someone
-            else asks for Kallumakkaya Fry from Calicut. As if the prime purpose was to taste the food rather than to
-            see how you are doing. Well, we know they just love being pampered by you.
-          </p>
-          <p>Whatever the shower of love, we believe in Atithi Devo Bhava. Right as always.</p>
-          <p className="font-semibold text-brand-800">Food Exploria: Good Food is Good Mood</p>
-          <p>
-            Food Exploria makes your quest for a good lunch or dinner, delivered home, all the more interesting,
-            especially when you are scratching your head to entertain your guests and meet their demands.
-          </p>
+          <div className="relative mx-auto w-full max-w-md lg:max-w-none">
+            <img src={hero} alt="Plates of Indian food served at a table" className="lobe aspect-[5/4] w-full object-cover" />
+            <span className="absolute top-4 -right-1 rounded-full bg-sun px-5 py-2.5 text-lg font-extrabold ring-2 ring-ink sm:-right-4">
+              Demo menu
+            </span>
+            <span aria-hidden className="lobe absolute -bottom-6 -left-4 size-20 bg-coral sm:size-24" />
+          </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 py-14">
-        <h2 className="text-center text-3xl font-bold text-ink">How to order?</h2>
-        <p className="mt-2 text-center text-stone-600">All it takes is 3 easy steps:</p>
-        <ol className="mt-8 grid gap-6 sm:grid-cols-3">
+      <section aria-labelledby="how" className="mx-auto max-w-6xl px-4 py-14">
+        <h2 id="how" className="display text-4xl sm:text-5xl">How to order</h2>
+        <p className="mt-2 text-lg text-ink-soft">Three stops on the way to a good mood.</p>
+        <ol className="relative mt-10 grid gap-8 md:grid-cols-3 md:gap-6">
+          <svg aria-hidden viewBox="0 0 900 60" preserveAspectRatio="none" className="absolute top-7 left-[8%] hidden h-12 w-[84%] md:block">
+            <path d="M0 30C150 0 300 60 450 30S750 0 900 30" fill="none" stroke="#2c2e2a" strokeWidth="3" strokeDasharray="2 12" strokeLinecap="round" />
+          </svg>
           {steps.map((s, i) => (
-            <li key={s.title} className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-stone-200">
-              <span className="flex size-10 items-center justify-center rounded-full bg-brand-700 font-bold text-white">
+            <li key={s.title} className="relative">
+              <span className={cn('relative flex size-16 items-center justify-center rounded-full text-2xl font-extrabold ring-4 ring-water', ['bg-land', 'bg-sun', 'bg-coral'][i])}>
                 {i + 1}
               </span>
-              <h3 className="mt-4 font-bold text-ink">{s.title}</h3>
-              <p className="mt-2 text-sm text-stone-600">{s.text}</p>
+              <h3 className="mt-4 text-2xl font-extrabold">{s.title}</h3>
+              <p className="mt-2 max-w-xs text-ink-soft">{s.text}</p>
             </li>
           ))}
         </ol>
-        <p className="mt-10 text-center text-lg font-medium text-stone-700">
-          Yes, Food Exploria is another way to live life with our loved ones…
-        </p>
+        <Button asChild chip className="mt-10">
+          <Link to={orderLink}>Open the Food Zone</Link>
+        </Button>
+      </section>
+
+      {restaurants.length > 0 && (
+        <section aria-labelledby="kitchens" className="mx-auto max-w-6xl px-4 py-10">
+          <h2 id="kitchens" className="display text-4xl sm:text-5xl">Kitchens on the map</h2>
+          <ul className="mt-8 flex flex-wrap gap-3">
+            {restaurants.map((r) => (
+              <li key={r.id}>
+                <Link
+                  to={`/menu#restaurant-${r.id}`}
+                  className={cn('lobe flex min-h-28 flex-col justify-center px-8 py-5 hover:ring-2 hover:ring-ink hover:ring-inset', landFor(r.id).bg)}
+                >
+                  <span className="text-2xl font-extrabold">{r.name}</span>
+                  <span className="font-extrabold">{plural(r.dishes, 'dish', 'dishes')}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section aria-label="Why Food Exploria" className="relative isolate my-14 overflow-hidden bg-lilac">
+        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-14 md:grid-cols-3">
+          {promises.map((p) => (
+            <div key={p.title}>
+              <h2 className="text-2xl leading-tight font-extrabold">{p.title}</h2>
+              <p className="mt-2">{p.text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="welcome" className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-10 md:grid-cols-[1fr_1.2fr]">
+        <img src={thali} alt="A spread of Indian dishes" className="lobe aspect-square w-full max-w-sm object-cover" />
+        <div className="max-w-prose">
+          <h2 id="welcome" className="display text-4xl sm:text-5xl">Welcome to Food Exploria</h2>
+          <p className="mt-5 text-lg leading-relaxed">
+            Guests from Mangalore, Kerala or Chennai drop in, and one wants Chennai biryani while another asks for
+            Kallumakkaya Fry from Calicut. We believe in Atithi Devo Bhava, so Food Exploria lets you order from several
+            kitchens at once and keep everyone happy.
+          </p>
+          <p className="mt-4 text-lg font-extrabold">Yes, Food Exploria is another way to live life with our loved ones.</p>
+        </div>
       </section>
     </>
   )

@@ -22,15 +22,21 @@ export function useMe() {
   })
 }
 
-export function useLogin() {
+/** Makes a freshly logged-in user the signed-in one, dropping data cached for whoever came before. */
+export function useAcceptUser() {
   const client = useQueryClient()
+  return (user: User) => {
+    client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && q.queryKey[0] !== 'menu' })
+    client.setQueryData(meKey, user)
+  }
+}
+
+export function useLogin() {
+  const accept = useAcceptUser()
   return useMutation({
     mutationFn: ({ role, username, password }: { role: Role; username: string; password: string }) =>
       authApi.login(role, username, password),
-    onSuccess: (user) => {
-      client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && q.queryKey[0] !== 'menu' })
-      client.setQueryData(meKey, user)
-    },
+    onSuccess: accept,
   })
 }
 

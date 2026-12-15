@@ -1,68 +1,80 @@
+import { Link } from 'react-router'
 import { Container } from '@/components/layout/Layout'
+import { Button } from '@/components/ui/button'
 
-const beliefs = [
-  { title: 'Interrogate the premise.', text: 'Test every assumption. Make sure the problems we aim to solve are the right ones.' },
-  { title: 'Find the opportunity.', text: 'Dive head first into research and come up with a strategy that feels like an "aha!" moment.' },
-  { title: 'Clients == teammates.', text: "You chose Food Exploria, and now we're one team with a shared mission. Let's figure it out together." },
-  { title: 'Be tech-agnostic.', text: 'Our engineers favour versatility over specialisation, using the best technology for the job.' },
-  { title: 'Design for real life.', text: 'The things we make add measurable value to your business and the lives of your users.' },
+const changes = [
+  { then: 'Passwords stored as plain text', now: 'BCrypt hashes' },
+  { then: 'Prices sent from the browser and trusted', now: 'The server prices every order from the menu' },
+  { then: 'A random order number shown but never saved', now: 'Saved, unique, readable order numbers' },
+  { then: 'Any logged-in user could change any dish', now: 'Managers change only their own restaurant’s dishes' },
+  { then: 'Managers typed an image path by hand', now: 'Real photo uploads, checked by content and size' },
+  { then: 'Contact form did nothing', now: 'Messages are saved' },
+  { then: 'Card number form on the payment page', now: 'A demo payment page with no card fields' },
 ]
 
 export function AboutPage() {
   return (
-    <Container>
-      <p className="text-center text-2xl font-semibold text-brand-800 italic">
-        It&apos;s not our work life, it&apos;s our life&apos;s work.
-      </p>
-      <div className="mt-12 grid gap-10 lg:grid-cols-2">
-        <section>
-          <h1 className="text-3xl font-bold">Our team</h1>
-          <p className="mt-4 leading-relaxed text-stone-700">
-            Food Exploria was founded in 2017. We care about quality, craft and disciplined experimentation. We are
-            active contributors to open source software. We help innovate, develop and pioneer.
+    <>
+      <div className="relative isolate overflow-hidden">
+        <span aria-hidden className="lobe absolute -top-24 -right-24 -z-10 hidden size-[420px] bg-lilac sm:block" />
+        <Container className="pb-6">
+          <h1 className="display max-w-3xl text-[clamp(3.25rem,9vw,6rem)]">About Food Exploria</h1>
+          <p className="mt-6 max-w-2xl text-xl leading-snug">
+            An online food-ordering app where customers order from local restaurants, and restaurant managers run
+            their menu and orders. One cart can hold dishes from several restaurants; each restaurant gets its own
+            order and order number.
           </p>
-          <h2 className="mt-10 text-2xl font-bold">A few things we believe</h2>
-          <ol className="mt-4 space-y-4">
-            {beliefs.map((b, i) => (
-              <li key={b.title} className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-stone-200">
-                <p className="font-semibold text-ink">
-                  {i + 1}. {b.title}
-                </p>
-                <p className="mt-1 text-sm text-stone-600">{b.text}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
-        <section>
-          <h2 className="text-3xl font-bold">About us</h2>
-          <div className="mt-4 space-y-4 leading-relaxed text-stone-700">
-            <p>
-              Food Exploria brings restaurants and food lovers together online. Restaurants keep their menus up to
-              date from their own control panel, and customers order from several restaurants in one go, with an
-              order number for every order.
-            </p>
-            <p>
-              It replaces manual record keeping with a reliable, secure and fast system, so restaurants can spend
-              their time on the food rather than on the paperwork, and keep accurate records without duplicate
-              entries.
-            </p>
-          </div>
-          <div className="mt-8 rounded-2xl bg-brand-700 p-6 text-white shadow">
-            <h2 className="text-xl font-bold">Our mission is to ensure nobody has a bad meal.</h2>
-            <p className="mt-3 text-brand-100">We do this by</p>
-            <h3 className="mt-4 font-semibold">Helping people discover great food around them.</h3>
-            <p className="mt-1 text-sm text-brand-100">
-              Restaurants keep their dishes, photos and prices fresh, so you have all you need to make an informed
-              choice.
-            </p>
-            <h3 className="mt-4 font-semibold">Enabling restaurants to create amazing experiences.</h3>
-            <p className="mt-1 text-sm text-brand-100">
-              With simple management tools, restaurants spend more time focusing on the food itself, which
-              translates directly into better dining experiences.
-            </p>
-          </div>
-        </section>
+        </Container>
       </div>
-    </Container>
+
+      <Container className="grid gap-12 pt-6 lg:grid-cols-[1fr_1.15fr]">
+        <section aria-labelledby="story">
+          <h2 id="story" className="display text-4xl">From a 2017 college project</h2>
+          <div className="mt-5 max-w-prose space-y-4 text-lg leading-relaxed">
+            <p>
+              Food Exploria began in 2017 as a PHP and MySQL college project. It has been rebuilt on a modern stack,
+              React and TypeScript in front of a Spring Boot and PostgreSQL API, with every original feature kept,
+              the security problems fixed and the half-built parts finished.
+            </p>
+            <p>
+              Everything you see here is a portfolio demo: the restaurants, dishes and people are made up, payments
+              are pretend, and nothing is delivered. Try it with the demo accounts on the login page.
+            </p>
+          </div>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Button asChild chip><Link to="/login#demo">Try the demo accounts</Link></Button>
+            <Button asChild variant="secondary"><a href="/api/docs">Read the API docs</a></Button>
+          </div>
+          <p className="mt-6">
+            The 2017 code is kept at the{' '}
+            <a className="font-extrabold underline" href="https://github.com/nikhil-amin/FoodExploria/tree/v1-php" rel="noreferrer noopener" target="_blank">
+              v1-php tag on GitHub
+            </a>
+            .
+          </p>
+        </section>
+
+        <section aria-labelledby="changed" className="rounded-[32px] bg-land p-6 sm:p-8">
+          <h2 id="changed" className="display text-4xl">What changed</h2>
+          <table className="mt-6 w-full text-left">
+            <caption className="sr-only">2017 compared with now</caption>
+            <thead>
+              <tr className="text-sm">
+                <th scope="col" className="pr-4 pb-2 font-extrabold">2017</th>
+                <th scope="col" className="pb-2 font-extrabold">Now</th>
+              </tr>
+            </thead>
+            <tbody>
+              {changes.map((c) => (
+                <tr key={c.then} className="border-t-2 border-ink/15 align-top">
+                  <td className="py-3 pr-4 text-ink/80">{c.then}</td>
+                  <td className="py-3 font-extrabold">{c.now}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      </Container>
+    </>
   )
 }

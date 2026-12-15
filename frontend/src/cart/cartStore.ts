@@ -21,6 +21,8 @@ interface CartState {
   setQuantity: (owner: string, menuItemId: number, quantity: number) => void
   remove: (owner: string, menuItemId: number) => void
   clear: (owner: string) => void
+  /** Puts back lines taken out by Remove or Empty cart (the Undo in their toasts). */
+  restore: (owner: string, lines: CartLine[]) => void
   /** Drops dishes that are no longer on the menu and refreshes names and prices. */
   sync: (owner: string, menu: MenuItem[]) => void
 }
@@ -71,6 +73,12 @@ export const useCartStore = create<CartState>()(
           const carts = { ...s.carts }
           delete carts[owner]
           return { carts }
+        }),
+      restore: (owner, restored) =>
+        set((s) => {
+          const current = s.carts[owner] ?? []
+          const ids = new Set(current.map((l) => l.menuItemId))
+          return { carts: { ...s.carts, [owner]: [...current, ...restored.filter((l) => !ids.has(l.menuItemId))] } }
         }),
       sync: (owner, menu) => {
         const lines = get().carts[owner]

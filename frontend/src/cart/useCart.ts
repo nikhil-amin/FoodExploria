@@ -12,7 +12,7 @@ export function useCart() {
   const owner = user?.username ?? ''
   const lines = useCartStore((s) => (owner ? (s.carts[owner] ?? EMPTY) : EMPTY))
   const actions = useCartStore(
-    useShallow((s) => ({ add: s.add, setQuantity: s.setQuantity, remove: s.remove, clear: s.clear })),
+    useShallow((s) => ({ add: s.add, setQuantity: s.setQuantity, remove: s.remove, clear: s.clear, restore: s.restore })),
   )
   return {
     lines,
@@ -22,6 +22,9 @@ export function useCart() {
     setQuantity: (id: number, quantity: number) => actions.setQuantity(owner, id, quantity),
     remove: (id: number) => actions.remove(owner, id),
     clear: () => actions.clear(owner),
+    restore: (restored: CartLine[]) => actions.restore(owner, restored),
+    /** False for a guest: the Food Zone is open to everyone, ordering needs an account. */
+    canOrder: Boolean(owner),
   }
 }
 

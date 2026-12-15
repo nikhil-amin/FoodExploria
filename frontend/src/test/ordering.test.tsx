@@ -41,10 +41,11 @@ describe('ordering food', () => {
   it('adds dishes from the Food Zone, merging repeats', async () => {
     state.user = customer
     const { user } = renderApp('/menu')
-    const add = await screen.findByRole('button', { name: 'Add Pizza to cart' })
-    await user.click(add)
-    await user.click(add)
+    await screen.findByTestId('cart-count')
+    await user.click(await screen.findByRole('button', { name: 'Add Pizza to cart' }))
+    await user.click(await screen.findByRole('button', { name: 'One more Pizza' }))
     expect(screen.getByTestId('cart-count')).toHaveTextContent('2')
+    expect(screen.getByLabelText('Quantity of Pizza')).toHaveValue(2)
     expect(useCartStore.getState().carts['riya.customer']).toEqual([expect.objectContaining({ name: 'Pizza', quantity: 2 })])
   })
 
@@ -87,9 +88,10 @@ describe('ordering food', () => {
     expect(await screen.findByTestId('grand-total')).toHaveTextContent('280')
     expect(screen.getByLabelText('Delivery address')).toHaveValue(customer.address)
 
-    await user.click(screen.getByRole('button', { name: /Cash On Delivery/ }))
+    expect(screen.getByRole('radio', { name: /Cash on delivery/ })).toBeChecked()
+    await user.click(screen.getByRole('button', { name: /Place 2 orders/ }))
 
-    expect(await screen.findByRole('heading', { name: 'Order Placed Successfully.' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Order placed' })).toBeInTheDocument()
     const numbers = await screen.findAllByTestId('order-number')
     expect(numbers.map((n) => n.textContent)).toEqual(['FE261215AB2345', 'FE261215CD6789'])
     expect(requests).toHaveLength(1)
@@ -110,7 +112,7 @@ describe('ordering food', () => {
     state.user = { ...customer, address: '' }
     useCartStore.getState().add('riya.customer', menu[0], 1)
     const { user } = renderApp('/checkout')
-    await user.click(await screen.findByRole('button', { name: /Pay Online/ }))
+    await user.click(await screen.findByRole('button', { name: /Place 1 order/ }))
     expect(await screen.findByText('Enter the delivery address')).toBeInTheDocument()
   })
 
@@ -131,11 +133,12 @@ describe('ordering food', () => {
       ),
     )
     const { user } = renderApp('/checkout')
-    await user.click(await screen.findByRole('button', { name: /Pay Online/ }))
-    expect(await screen.findByRole('heading', { name: 'Online Payment' })).toBeInTheDocument()
+    await user.click(await screen.findByRole('radio', { name: /Online payment/ }))
+    await user.click(screen.getByRole('button', { name: /Continue to demo payment/ }))
+    expect(await screen.findByRole('heading', { name: 'Online payment' })).toBeInTheDocument()
     expect(screen.queryByLabelText(/card/i)).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Pay Now/ }))
-    expect(await screen.findByRole('heading', { name: 'Order Placed Successfully.' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Pay now/ }))
+    expect(await screen.findByRole('heading', { name: 'Order placed' })).toBeInTheDocument()
     expect(paymentMethod).toBe('ONLINE_DEMO')
   })
 

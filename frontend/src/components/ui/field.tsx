@@ -10,28 +10,31 @@ interface FieldProps {
   children: ReactElement<Record<string, unknown>>
 }
 
-/** Label, control and error message wired together for screen readers. */
+/** Label, control and error message wired together for screen readers. The hint steps aside for an error. */
 export function Field({ label, error, hint, className, children }: FieldProps) {
-  const id = useId()
+  const generated = useId()
+  const own = isValidElement(children) ? (children.props.id as string | undefined) : undefined
+  const id = own ?? generated
   const errorId = `${id}-error`
   const hintId = `${id}-hint`
-  const describedBy = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(' ') || undefined
+  const showHint = hint && !error
+  const describedBy = [error ? errorId : null, showHint ? hintId : null].filter(Boolean).join(' ') || undefined
   const control = isValidElement(children)
     ? cloneElement(children, { id, 'aria-invalid': error ? true : undefined, 'aria-describedby': describedBy })
     : children
   return (
-    <div className={cn('space-y-1.5', className)}>
-      <LabelPrimitive.Root htmlFor={id} className="block text-sm font-medium text-stone-800">
+    <div className={cn('space-y-2', className)}>
+      <LabelPrimitive.Root htmlFor={id} className="block pl-1 text-sm font-extrabold text-ink">
         {label}
       </LabelPrimitive.Root>
       {control}
-      {hint && (
-        <p id={hintId} className="text-xs text-stone-500">
+      {showHint && (
+        <p id={hintId} className="pl-1 text-sm text-ink-soft">
           {hint}
         </p>
       )}
       {error && (
-        <p id={errorId} role="alert" className="text-xs font-medium text-red-600">
+        <p id={errorId} role="alert" className="pl-1 text-sm font-extrabold text-alarm">
           {error}
         </p>
       )}

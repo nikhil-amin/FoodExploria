@@ -1,15 +1,13 @@
 import { useQueries } from '@tanstack/react-query'
-import { CheckCircle2 } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { orderApi } from '@/api/endpoints'
 import { Container } from '@/components/layout/Layout'
-import { Alert } from '@/components/ui/alert'
+import { OrderTicket } from '@/components/OrderTicket'
+import { Alert, LoadError } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Spinner } from '@/components/ui/spinner'
-import { formatINR } from '@/lib/utils'
-
-const paymentLabel = { CASH_ON_DELIVERY: 'Cash on delivery', ONLINE_DEMO: 'Paid online (demo)' } as const
+import { formatINR, plural } from '@/lib/utils'
 
 export function OrderConfirmationPage() {
   const [params] = useSearchParams()
@@ -20,8 +18,13 @@ export function OrderConfirmationPage() {
 
   if (numbers.length === 0) {
     return (
-      <Container>
-        <Alert tone="error">We couldn&apos;t find that order.</Alert>
+      <Container className="max-w-2xl">
+        <Alert tone="error" title="We couldn't find that order.">
+          The link is missing its order number. Your orders are all in{' '}
+          <Link to="/orders" className="font-extrabold underline">My orders</Link>, or{' '}
+          <Link to="/contact" className="font-extrabold underline">contact us</Link>.
+        </Alert>
+        <Button asChild chip className="mt-6"><Link to="/menu">Go to the Food Zone</Link></Button>
       </Container>
     )
   }
@@ -31,61 +34,46 @@ export function OrderConfirmationPage() {
   const grand = orders.reduce((sum, o) => sum + (o.data?.total ?? 0), 0)
 
   return (
-    <Container className="max-w-3xl">
-      <div className="text-center">
-        <CheckCircle2 className="mx-auto size-16 text-brand-600" aria-hidden />
-        <h1 className="mt-4 text-3xl font-bold">Order Placed Successfully.</h1>
-        <p className="mt-2 text-stone-600">Thank you for shopping at Food Exploria! The ordering process is now complete.</p>
+    <>
+      <div className="relative isolate overflow-hidden">
+        <svg aria-hidden viewBox="0 0 400 260" preserveAspectRatio="none" className="absolute inset-0 -z-10 h-full w-full">
+          <path d="M0 0H400V190C350 236 300 206 250 230C196 256 140 262 92 240C52 222 28 196 0 206Z" fill="#8ed462" />
+        </svg>
+        <div className="mx-auto max-w-3xl px-4 pt-12 pb-20 text-center">
+          <span className="pop mx-auto flex size-20 items-center justify-center rounded-full bg-ink text-land">
+            <Check className="size-10" strokeWidth={3} aria-hidden />
+          </span>
+          <h1 className="display mt-6 text-5xl sm:text-6xl">Order placed</h1>
+          <p className="mx-auto mt-4 max-w-lg text-lg font-extrabold">
+            Your order is in. {numbers.length > 1 ? `You have ${numbers.length} orders, one for each restaurant.` : ''}
+          </p>
+        </div>
       </div>
-      {loading && <Spinner label="Loading your order" />}
-      {failed && <Alert tone="error" className="mt-6">We couldn&apos;t load one of your orders. Please refresh the page.</Alert>}
-      <div className="mt-8 space-y-4">
-        {orders.map(({ data: order }) =>
-          order ? (
-            <Card key={order.orderNumber} className="p-6">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div>
-                  <p className="text-sm text-stone-500">Your Order Number</p>
-                  <p className="font-mono text-2xl font-bold tracking-wider text-brand-800" data-testid="order-number">
-                    {order.orderNumber}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="font-semibold">{order.restaurantName}</p>
-                  <p className="text-sm text-stone-500">{paymentLabel[order.paymentMethod]}</p>
-                </div>
-              </div>
-              <ul className="mt-4 divide-y divide-stone-100 text-sm">
-                {order.items.map((item, i) => (
-                  <li key={i} className="flex justify-between py-2">
-                    <span>{item.quantity} × {item.name}</span>
-                    <span>{formatINR(item.lineTotal)}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-2 text-right font-bold">Order total {formatINR(order.total)}</p>
-            </Card>
-          ) : null,
-        )}
-        {orders.length > 1 && !loading && (
-          <p className="text-right text-lg font-bold">Grand total {formatINR(grand)}</p>
-        )}
-      </div>
-      <Card className="mt-8 space-y-4 p-6 text-sm leading-relaxed text-stone-700">
-        <h2 className="text-lg font-bold text-ink">Please read the following information about your order.</h2>
-        <p>
-          Your order has been received and placed into our order processing system. Please make a note of your order
-          number and keep it in case you need to contact us about your order.
-        </p>
-        <h3 className="font-bold text-ink">Your Shopping Cart Has Been Emptied</h3>
-        <p>The items you purchased have been removed from your cart.</p>
-        <p>You can come back to this page at any time; reloading it keeps your order details.</p>
-      </Card>
-      <div className="mt-8 text-center">
-        <Button asChild>
-          <Link to="/menu">Back to the Food Zone</Link>
-        </Button>
-      </div>
-    </Container>
+      <Container className="max-w-3xl pt-4">
+        {loading && <Spinner label="Loading your order" />}
+        {failed && <LoadError what="one of your orders" onRetry={() => orders.forEach((o) => o.isError && void o.refetch())} className="mb-6" />}
+        <div className="space-y-5">
+          {orders.map(({ data: order }) => (order ? <OrderTicket key={order.orderNumber} order={order} /> : null))}
+          {orders.length > 1 && !loading && (
+            <p className="flex justify-between rounded-[22px] bg-ink px-5 py-4 text-lg font-extrabold text-water">
+              <span>Grand total</span>
+              <span>{formatINR(grand)}</span>
+            </p>
+          )}
+        </div>
+        <section aria-labelledby="next" className="mt-10 rounded-[28px] bg-sun p-6">
+          <h2 id="next" className="text-2xl font-extrabold">What happens next</h2>
+          <ul className="mt-3 space-y-2 text-base">
+            <li>{numbers.length > 1 ? 'Each restaurant sees its own order' : 'The restaurant sees your order'} with your name, phone and delivery address.</li>
+            <li>Quote the order number if you contact us. {plural(numbers.length, 'order number')} {numbers.length > 1 ? 'are' : 'is'} saved in My orders on this device.</li>
+            <li>This is a demo, so no food will actually arrive.</li>
+          </ul>
+        </section>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <Button asChild chip><Link to="/orders">My orders</Link></Button>
+          <Button asChild variant="secondary"><Link to="/menu">Back to the Food Zone</Link></Button>
+        </div>
+      </Container>
+    </>
   )
 }

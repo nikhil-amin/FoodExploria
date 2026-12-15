@@ -12,7 +12,7 @@ async function fillSignup(user: ReturnType<typeof renderApp>['user']) {
   await user.type(screen.getByLabelText('Contact number'), '+91 90000 00004')
   await user.type(screen.getByLabelText('Address'), '8 Beach Road, Mangaluru')
   await user.type(screen.getByLabelText('Password'), 'demo12345')
-  await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Sign Up' }))
+  await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Sign up' }))
 }
 
 describe('signing up', () => {
@@ -23,9 +23,10 @@ describe('signing up', () => {
         body = (await request.json()) as SignupInput
         return HttpResponse.json({ id: 9, ...body, password: undefined }, { status: 201 })
       }),
+      http.post('/api/auth/login', () => HttpResponse.json({ id: 9, ...body, password: undefined })),
     )
     const { user, router } = renderApp('/manager/signup')
-    await screen.findByRole('heading', { name: 'Manager Sign-up' })
+    await screen.findByRole('heading', { name: 'Manager sign-up' })
     await fillSignup(user)
     expect(await screen.findByRole('heading', { name: 'Welcome to Food Exploria!' })).toBeInTheDocument()
     expect(router.state.location.search).toBe('?role=manager')
@@ -39,7 +40,7 @@ describe('signing up', () => {
       ),
     )
     const { user } = renderApp('/signup')
-    await screen.findByRole('heading', { name: 'User Sign-up' })
+    await screen.findByRole('heading', { name: 'Customer sign-up' })
     await fillSignup(user)
     expect(await screen.findByText('That username is already taken.')).toBeInTheDocument()
     expect(screen.getByLabelText('Username')).toHaveAttribute('aria-invalid', 'true')
@@ -47,9 +48,9 @@ describe('signing up', () => {
 
   it('checks the password length before sending', async () => {
     const { user } = renderApp('/signup')
-    await screen.findByRole('heading', { name: 'User Sign-up' })
+    await screen.findByRole('heading', { name: 'Customer sign-up' })
     await user.type(screen.getByLabelText('Password'), 'short')
-    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Sign Up' }))
+    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Sign up' }))
     expect(await screen.findAllByRole('alert')).not.toHaveLength(0)
     expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true')
   })

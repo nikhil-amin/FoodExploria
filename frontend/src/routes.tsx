@@ -9,6 +9,7 @@ import { ContactPage } from '@/pages/ContactPage'
 import { FoodZonePage } from '@/pages/FoodZonePage'
 import { HomePage } from '@/pages/HomePage'
 import { LoginPage } from '@/pages/LoginPage'
+import { MyOrdersPage } from '@/pages/MyOrdersPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { OrderConfirmationPage } from '@/pages/OrderConfirmationPage'
 import { PayOnlinePage } from '@/pages/PayOnlinePage'
@@ -22,6 +23,8 @@ export const routes: RouteObject[] = [
       { path: '/', element: <HomePage /> },
       { path: '/about', element: <AboutPage /> },
       { path: '/contact', element: <ContactPage /> },
+      // Anyone can browse the Food Zone; adding to the cart asks a guest to log in.
+      { path: '/menu', element: <FoodZonePage /> },
       {
         element: <GuestOnly />,
         children: [
@@ -35,11 +38,11 @@ export const routes: RouteObject[] = [
       {
         element: <RequireRole role="CUSTOMER" />,
         children: [
-          { path: '/menu', element: <FoodZonePage /> },
           { path: '/cart', element: <CartPage /> },
           { path: '/checkout', element: <CheckoutPage /> },
           { path: '/checkout/online', element: <PayOnlinePage /> },
           { path: '/order-confirmation', element: <OrderConfirmationPage /> },
+          { path: '/orders', element: <MyOrdersPage /> },
         ],
       },
       {
@@ -48,6 +51,7 @@ export const routes: RouteObject[] = [
           {
             path: '/manager',
             element: <ManagerLayout />,
+            HydrateFallback: () => null,
             children: [
               { index: true, element: <Navigate to="/manager/restaurant" replace /> },
               { path: 'restaurant', lazy: async () => ({ Component: (await import('@/pages/manager/MyRestaurantPage')).MyRestaurantPage }) },

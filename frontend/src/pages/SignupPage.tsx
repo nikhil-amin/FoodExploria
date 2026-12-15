@@ -3,11 +3,12 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useNavigate } from 'react-router'
 import { z } from 'zod'
+import { authApi } from '@/api/endpoints'
 import type { Role } from '@/api/types'
 import { loginPathFor, useSignup } from '@/auth/useAuth'
+import { PasswordInput } from '@/components/PasswordInput'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
 import { Input, Textarea } from '@/components/ui/input'
 import { applyServerErrors, emailSchema, phoneSchema } from '@/lib/forms'
@@ -40,26 +41,40 @@ export function SignupPage({ role }: { role: Role }) {
     setFormError(null)
     try {
       await signup.mutateAsync({ ...values, role })
-      navigate(`/welcome?role=${isManager ? 'manager' : 'customer'}`)
     } catch (error) {
       setFormError(applyServerErrors(error, setError, Object.keys(schema.shape)))
+      return
+    }
+    const path = `/welcome?role=${isManager ? 'manager' : 'customer'}`
+    try {
+      // Sign the new account straight in, so nobody types the same details twice. The welcome page
+      // stores the user once it is showing, so the guest-only guard here can't redirect first.
+      const user = await authApi.login(role, values.username, values.password)
+      navigate(path, { state: { fromSignup: true, user }, replace: true })
+    } catch {
+      navigate(`${path}&signin=failed`, { state: { fromSignup: true }, replace: true })
     }
   })
 
   return (
-    <div className="mx-auto max-w-lg px-4 py-12">
-      <Card className="p-8">
-        <h1 className="text-2xl font-bold">{isManager ? 'Manager Sign-up' : 'User Sign-up'}</h1>
-        <p className="mt-1 text-sm text-stone-600">
+    <div className="mx-auto max-w-2xl px-4 py-10 sm:py-14">
+      <section aria-labelledby="signup-title" className="rounded-[32px] border-2 border-ink/12 bg-[#fbf9f2] p-6 sm:p-10">
+        <h1 id="signup-title" className="display text-5xl">{isManager ? 'Manager sign-up' : 'Customer sign-up'}</h1>
+        <p className="mt-3 text-lg text-ink-soft">
           {isManager ? 'Create a manager account to list your restaurant and its dishes.' : 'Create an account to start ordering.'}
         </p>
+        <Alert tone="warning" className="mt-6" title="This is a public demo">
+          {isManager
+            ? 'Anyone can use the demo accounts. Please use made-up details.'
+            : 'Restaurants see your name, phone and address on your orders, and anyone can log in as the demo managers. Please use made-up details.'}
+        </Alert>
         {formError && <Alert tone="error" className="mt-4">{formError}</Alert>}
-        <form onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
+        <form onSubmit={onSubmit} noValidate className="mt-8 grid gap-5 sm:grid-cols-2">
           <Field label="Full name" error={errors.fullName?.message}>
             <Input autoComplete="name" {...register('fullName')} />
           </Field>
           <Field label="Username" error={errors.username?.message}>
-            <Input autoComplete="username" {...register('username')} />
+            <Input autoComplete="username" autoCapitalize="none" {...register('username')} />
           </Field>
           <Field label="Email" error={errors.email?.message}>
             <Input type="email" autoComplete="email" {...register('email')} />
@@ -67,23 +82,23 @@ export function SignupPage({ role }: { role: Role }) {
           <Field label="Contact number" error={errors.phone?.message}>
             <Input type="tel" autoComplete="tel" {...register('phone')} />
           </Field>
-          <Field label="Address" error={errors.address?.message}>
+          <Field label="Address" error={errors.address?.message} className="sm:col-span-2">
             <Textarea rows={2} autoComplete="street-address" {...register('address')} />
           </Field>
-          <Field label="Password" error={errors.password?.message} hint="At least 8 characters.">
-            <Input type="password" autoComplete="new-password" {...register('password')} />
+          <Field label="Password" error={errors.password?.message} hint="At least 8 characters." className="sm:col-span-2">
+            <PasswordInput autoComplete="new-password" {...register('password')} />
           </Field>
-          <Button type="submit" className="w-full" disabled={formState.isSubmitting}>
-            {formState.isSubmitting ? 'Creating your account…' : 'Sign Up'}
-          </Button>
+          <div className="sm:col-span-2">
+            <Button type="submit" size="lg" chip className="w-full sm:w-auto" disabled={formState.isSubmitting}>
+              {formState.isSubmitting ? 'Creating your account…' : 'Sign up'}
+            </Button>
+          </div>
         </form>
-        <p className="mt-6 text-center text-sm text-stone-600">
+        <p className="mt-8">
           Already have an account?{' '}
-          <Link className="font-semibold text-brand-700 hover:underline" to={loginPathFor(role)}>
-            Log in
-          </Link>
+          <Link className="font-extrabold underline" to={loginPathFor(role)}>Log in</Link>
         </p>
-      </Card>
+      </section>
     </div>
   )
 }
