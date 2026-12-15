@@ -9,6 +9,7 @@ Thumbs.db
 backend/.gradle/
 backend/build/
 backend/data/
+backend/bin/
 
 # Frontend
 node_modules/
