@@ -1,5 +1,10 @@
 # Food Exploria
 
+[![CI](https://github.com/nikhil-amin/FoodExploria/actions/workflows/ci.yml/badge.svg)](https://github.com/nikhil-amin/FoodExploria/actions/workflows/ci.yml)
+[![Deploy](https://github.com/nikhil-amin/FoodExploria/actions/workflows/deploy.yml/badge.svg)](https://github.com/nikhil-amin/FoodExploria/actions/workflows/deploy.yml)
+
+**Live at <https://foodexploria.nikhilamin.com>**
+
 **Good Food is Good Mood.** An online food-ordering app where customers order from local restaurants
 and restaurant managers run their menu and orders.
 
@@ -51,7 +56,8 @@ uploads and see the orders placed with their restaurant, including the customer'
 | Images | Local disk in development, any S3-compatible bucket in production (AWS SDK v2) |
 | Frontend | React 19, TypeScript, Vite 8, React Router 8, TanStack Query, React Hook Form with Zod, Zustand, Tailwind CSS 4, Radix UI |
 | Tests | JUnit 5, MockMvc, Testcontainers; Vitest, Testing Library, MSW; Playwright |
-| Delivery | Docker Compose, nginx, GitHub Actions |
+| Delivery | Docker Compose, nginx, Caddy, GitHub Actions, GitHub Container Registry |
+| Hosting | AWS Lightsail (Sydney), Amazon S3 for dish photos and database backups |
 
 ```
 browser ──▶ nginx (frontend container, port 8081)
@@ -61,6 +67,24 @@ browser ──▶ nginx (frontend container, port 8081)
 ```
 
 The site and the API share one origin, so the session cookie and CSRF protection work without CORS.
+
+## Deployment
+
+The live site runs on one AWS Lightsail server with Docker Compose: PostgreSQL, the backend, the frontend
+and [Caddy](https://caddyserver.com), which serves HTTPS with automatic Let's Encrypt certificates. Dish
+photos are stored in an S3 bucket, and the database is backed up to the same bucket every night.
+
+Every merge to `master` deploys itself. Once CI passes, the
+[Deploy workflow](.github/workflows/deploy.yml) builds the backend and frontend images, pushes them to
+GitHub Container Registry, restarts the app on the server over SSH and checks that the site answers
+over HTTPS.
+
+```
+merge to master ──▶ CI ──▶ Deploy: build images ──▶ ghcr.io ──▶ server pulls and restarts ──▶ HTTPS check
+```
+
+The server files, the AWS policies and the setup steps are in [`deploy/`](deploy); start with
+[`deploy/README.md`](deploy/README.md).
 
 ## What changed from 2017
 
