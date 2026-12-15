@@ -3,7 +3,7 @@ import { ChevronDown, LogOut, Menu, ShoppingCart, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router'
 import { toast } from 'sonner'
-import logo from '@/assets/logo.jpg'
+import logoMark from '@/assets/logo-mark.png'
 import { useCart } from '@/cart/useCart'
 import { useLogout, useMe } from '@/auth/useAuth'
 import { cn } from '@/lib/utils'
@@ -114,7 +114,7 @@ export function Navbar() {
     <header className="sticky top-0 z-40 bg-stone-900/95 backdrop-blur supports-[backdrop-filter]:bg-stone-900/85">
       <nav aria-label="Main" className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2">
         <Link to="/" className="flex items-center gap-2 text-lg font-bold text-white">
-          <img src={logo} alt="" className="size-9 rounded-full object-cover" />
+          <img src={logoMark} alt="" className="size-9 rounded-lg" />
           Food Exploria
         </Link>
         <button

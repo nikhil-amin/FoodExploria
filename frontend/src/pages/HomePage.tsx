@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import deliveryIcon from '@/assets/delivery.png'
 import trackingIcon from '@/assets/location.png'
-import logo from '@/assets/logo.jpg'
+import logo from '@/assets/logo.png'
 import minimumIcon from '@/assets/minimum.png'
 import hero from '@/assets/slide002.jpg'
 import { Button } from '@/components/ui/button'
@@ -36,7 +36,7 @@ export function HomePage() {
       <section className="relative isolate overflow-hidden bg-stone-900 text-white">
         <img src={hero} alt="" className="absolute inset-0 -z-10 size-full object-cover opacity-40" />
         <div className="mx-auto flex max-w-6xl flex-col items-center px-4 py-24 text-center sm:py-32">
-          <img src={logo} alt="Food Exploria logo" className="size-28 rounded-full shadow-xl ring-4 ring-white/80" />
+          <img src={logo} alt="Food Exploria logo" className="w-48 rounded-2xl shadow-xl ring-4 ring-white/80 sm:w-56" />
           <h1 className="mt-6 text-4xl font-extrabold tracking-tight sm:text-6xl">Good Food is Good Mood</h1>
           <p className="mt-4 text-xl text-stone-200">Feeling Hungry?</p>
           <Button asChild size="lg" className="mt-6">
