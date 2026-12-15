@@ -1,0 +1,116 @@
+name: Deploy
+
+# Builds the backend and frontend images, pushes them to GitHub Container Registry and restarts the app
+# on the server over SSH. It runs after CI passes on master, or by hand from the Actions tab.
+#
+# It does nothing until these are set in the repository's Settings > Secrets and variables > Actions:
+#   variable DEPLOY_HOST          the server's static IP address
+#   variable DEPLOY_USER          the SSH user (ubuntu on Lightsail)
+#   secret   DEPLOY_SSH_KEY       a private key whose public half is in the server's ~/.ssh/authorized_keys
+#   secret   DEPLOY_KNOWN_HOSTS   the output of: ssh-keyscan -t ed25519 <DEPLOY_HOST>
+#   variable APP_DOMAIN           optional, defaults to foodexploria.nikhilamin.com
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io/${{ github.repository_owner }}
+  COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  images:
+    name: Build and push images
+    if: >-
+      vars.DEPLOY_HOST != '' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.COMMIT }}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.app }}
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/foodexploria-${{ matrix.app }}:${{ env.COMMIT }}
+            ${{ env.REGISTRY }}/foodexploria-${{ matrix.app }}:latest
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+
+  deploy:
+    name: Restart the app on the server
+    needs: images
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://${{ vars.APP_DOMAIN || 'foodexploria.nikhilamin.com' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.COMMIT }}
+          sparse-checkout: deploy
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Copy the compose file, Caddyfile and backup script
+        env:
+          TARGET: ${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}
+        run: |
+          scp -i ~/.ssh/deploy_key deploy/compose.prod.yml deploy/Caddyfile deploy/backup-db.sh \
+            "$TARGET:foodexploria/"
+
+      - name: Pull the new images and restart
+        env:
+          TARGET: ${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # The token only lives for this job, so the server logs in, pulls and logs out again.
+          printf '%s' "$GHCR_TOKEN" | ssh -i ~/.ssh/deploy_key "$TARGET" \
+            "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
+          ssh -i ~/.ssh/deploy_key "$TARGET" "set -e
+            cd ~/foodexploria
+            chmod +x backup-db.sh
+            export IMAGE_TAG='$COMMIT' IMAGE_REGISTRY='$REGISTRY'
+            docker compose -f compose.prod.yml pull --quiet
+            docker compose -f compose.prod.yml up -d --remove-orphans --wait --wait-timeout 300
+            docker image prune -f
+            docker logout ghcr.io"
+
+      - name: Check the site answers over HTTPS
+        env:
+          APP_DOMAIN: ${{ vars.APP_DOMAIN || 'foodexploria.nikhilamin.com' }}
+        run: curl --fail --silent --show-error --retry 5 --retry-delay 5 "https://$APP_DOMAIN/actuator/health"
