@@ -29,7 +29,7 @@ export function formatDateTime(iso: string) {
 
 /**
  * Each restaurant owns one land colour everywhere it appears (Food Zone, cart, orders). Ink text
- * reads at 5:1 or better on all of them.
+ * reads at 4.9:1 or better on all of them (AA for body text).
  */
 const lands = [
   { bg: 'bg-land', text: 'text-land', border: 'border-land', hex: '#8ed462' },
