@@ -1,0 +1,16 @@
+# Caddy gets and renews a free Let's Encrypt certificate for APP_DOMAIN on its own, redirects
+# http:// to https:// and passes every request to the nginx container that serves the app.
+{
+	email {$ACME_EMAIL}
+}
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	reverse_proxy frontend:80
+}

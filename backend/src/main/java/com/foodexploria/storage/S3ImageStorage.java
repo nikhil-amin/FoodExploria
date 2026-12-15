@@ -7,6 +7,7 @@ import com.foodexploria.config.AppProperties;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -32,6 +33,7 @@ public class S3ImageStorage implements ImageStorage {
     private final String keyPrefix;
     private final String publicBaseUrl;
 
+    @Autowired
     public S3ImageStorage(AppProperties properties) {
         AppProperties.S3 s3 = properties.storage().s3();
         if (!StringUtils.hasText(s3.bucket())) {

@@ -1,0 +1,10 @@
+{
+  "Rules": [
+    {
+      "ID": "expire-old-database-backups",
+      "Filter": { "Prefix": "backups/" },
+      "Status": "Enabled",
+      "Expiration": { "Days": 30 }
+    }
+  ]
+}

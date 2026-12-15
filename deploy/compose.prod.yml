@@ -1,0 +1,87 @@
+# Production stack for one small server (for example an AWS Lightsail instance with 2 GB of memory).
+#
+#   internet ──▶ Caddy (ports 80 and 443, automatic HTTPS) ──▶ nginx (frontend) ──▶ Spring Boot ──▶ PostgreSQL
+#                                                                                        └──▶ S3 bucket for dish photos
+#
+# The backend and frontend images are built by GitHub Actions and pulled from GitHub Container Registry,
+# so the server never compiles anything. Settings come from deploy/.env (copy .env.example and fill it in).
+# Run from this folder on the server:  docker compose -f compose.prod.yml up -d
+name: foodexploria
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: foodexploria
+      POSTGRES_USER: foodexploria
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U foodexploria -d foodexploria"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    mem_limit: 384m
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  backend:
+    image: ${IMAGE_REGISTRY:-ghcr.io/nikhil-amin}/foodexploria-backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/foodexploria
+      DB_USERNAME: foodexploria
+      DB_PASSWORD: ${DB_PASSWORD}
+      STORAGE_TYPE: s3
+      S3_BUCKET: ${S3_BUCKET:?Set S3_BUCKET in .env}
+      S3_REGION: ${S3_REGION:-ap-south-1}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID in .env}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in .env}
+      COOKIE_SECURE: "true"
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-support@foodexploria.example}
+      SUPPORT_PHONE: ${SUPPORT_PHONE:-+91 00000 00000}
+    depends_on:
+      db:
+        condition: service_healthy
+    # The JVM takes 75% of this limit for its heap (see backend/Dockerfile).
+    mem_limit: 900m
+    logging: *logging
+
+  frontend:
+    image: ${IMAGE_REGISTRY:-ghcr.io/nikhil-amin}/foodexploria-frontend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    mem_limit: 128m
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+    mem_limit: 128m
+    logging: *logging
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

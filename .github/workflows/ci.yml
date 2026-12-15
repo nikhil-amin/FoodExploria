@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "rebuild/**"]
+    branches: [master, "rebuild/**", "deploy/**"]
   pull_request:
 
 permissions:
