@@ -1,11 +1,41 @@
 # shellcheck shell=bash disable=SC2034  # the settings here are used by the scripts that source it
 # Shared settings and helpers for the scripts in infra/aws. Not meant to be run on its own.
 #
-# Every setting below can be changed for one run with an environment variable, for example:
-#   REGION=ap-southeast-2 BUCKET=my-bucket ./setup.sh --dry-run
+# Every setting below can be changed in two ways:
+#   - a settings file: copy settings.example.env to settings.env and edit it (or point AWS_SETTINGS
+#     at another file). Use this when you set the app up in your own AWS account.
+#   - an environment variable for one run, which wins over the file, for example:
+#       BUCKET=my-bucket ./setup.sh --dry-run
 # The AWS CLI's own settings work too, for example AWS_PROFILE=foodexploria.
 
 set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SETTING_NAMES=(APP REGION AZ BUCKET INSTANCE STATIC_IP BLUEPRINT BUNDLE APP_USER APP_POLICY
+  DOMAIN DNS_ZONE GITHUB_REPO KEY_DIR EXPECTED_ACCOUNT)
+
+# Reads NAME=value lines for the names above. The file is read, never run, so it can't run commands.
+load_settings() {
+  local file="$1" line name value
+  [[ -f "$file" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+    [[ "$line" =~ ^[[:space:]]*([A-Z_]+)[[:space:]]*=[[:space:]]*(.*)$ ]] \
+      || { printf 'Warning: skipped a line in %s: %s\n' "$file" "$line" >&2; continue; }
+    name="${BASH_REMATCH[1]}"; value="${BASH_REMATCH[2]}"
+    value="${value%%[[:space:]]#*}"; value="${value%"${value##*[![:space:]]}"}"
+    value="${value#[\"\']}"; value="${value%[\"\']}"
+    [[ "$value" == "~"* ]] && value="$HOME${value:1}"
+    if [[ " ${SETTING_NAMES[*]} " != *" $name "* ]]; then
+      printf 'Warning: %s in %s isn'"'"'t a setting these scripts use\n' "$name" "$file" >&2; continue
+    fi
+    [[ -n "${!name+set}" ]] || printf -v "$name" '%s' "$value"   # an environment variable wins
+  done < "$file"
+}
+SETTINGS_FILE="${AWS_SETTINGS:-$SCRIPT_DIR/settings.env}"
+[[ -n "${AWS_SETTINGS:-}" && ! -f "$AWS_SETTINGS" ]] && { echo "Error: AWS_SETTINGS file $AWS_SETTINGS not found" >&2; exit 1; }
+load_settings "$SETTINGS_FILE"
 
 APP="${APP:-foodexploria}"                          # tag app=<this> goes on everything the scripts make
 REGION="${REGION:-ap-southeast-2}"                  # your project's Region (Sydney)
@@ -23,7 +53,6 @@ GITHUB_REPO="${GITHUB_REPO:-nikhil-amin/FoodExploria}"
 PEOPLE_PATH="/${APP}-people/"                       # IAM path for people you give access to
 KEY_DIR="${KEY_DIR:-$HOME}"                         # where new access keys are saved (never inside the repo)
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 POLICY_DIR="$REPO_ROOT/deploy/aws"
 
@@ -113,6 +142,7 @@ preflight() {
   who="$(awscli sts get-caller-identity 2>&1)" || die "the AWS CLI isn't signed in. Run: aws login   (details in infra/aws/README.md)
 $who"
   ACCOUNT_ID="$(jq -r .Account <<<"$who")"
+  [[ -f "$SETTINGS_FILE" ]] && say "${BOLD}Settings:${RESET} $SETTINGS_FILE"
   say "${BOLD}AWS account:${RESET} $ACCOUNT_ID   ${BOLD}Region:${RESET} $REGION   ${BOLD}Signed in as:${RESET} $(jq -r .Arn <<<"$who")"
   if [[ -n "${EXPECTED_ACCOUNT:-}" && "$EXPECTED_ACCOUNT" != "$ACCOUNT_ID" ]]; then
     die "this is account $ACCOUNT_ID, but EXPECTED_ACCOUNT is $EXPECTED_ACCOUNT. Pick the foodexploria project in 'aws login'."

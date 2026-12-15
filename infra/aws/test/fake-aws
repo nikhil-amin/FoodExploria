@@ -81,6 +81,8 @@ def handle(s, service, op, o, pos):
     if service == "s3api":
         b = o.get("bucket")
         if op == "head-bucket":
+            if b.startswith("taken-"):   # a name another AWS account already owns
+                fail("403", "HeadBucket", "Forbidden")
             if b not in s["buckets"]:
                 fail("404", "HeadBucket", "Not Found")
             return None
@@ -91,7 +93,8 @@ def handle(s, service, op, o, pos):
             if b not in s["buckets"]:
                 fail("NoSuchBucket", op, "The specified bucket does not exist")
             if op == "put-bucket-policy":
-                json.loads(o["policy"])
+                if f"arn:aws:s3:::{b}/dishes/*" not in o["policy"]:
+                    fail("MalformedPolicy", op, "policy is for another bucket")
             if op == "put-bucket-lifecycle-configuration":
                 json.loads(o["lifecycle-configuration"])
             return None

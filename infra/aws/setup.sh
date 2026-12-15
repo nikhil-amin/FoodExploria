@@ -7,7 +7,7 @@
 #   ./setup.sh --from-snapshot NAME            bring the server back from a snapshot teardown.sh made
 #   ./setup.sh --fresh                         make a new, empty server even if snapshots exist
 #   ./setup.sh --new-app-key                   also make a new access key for the app's IAM user
-#   ./setup.sh --github                        also set DEPLOY_HOST, DEPLOY_USER and DEPLOY_KNOWN_HOSTS with gh
+#   ./setup.sh --github                        also set the deploy variables and DEPLOY_KNOWN_HOSTS with gh
 #   ./setup.sh --yes                           don't ask before creating the server (it costs money)
 #
 # With CLOUDFLARE_API_TOKEN set (Zone > DNS > Edit for your domain), it also points the site's
@@ -45,8 +45,14 @@ done
 
 ensure_bucket() {
   step "S3 bucket $BUCKET"
-  if exists s3api head-bucket --bucket "$BUCKET"; then
+  local err
+  if err="$(awscli s3api head-bucket --bucket "$BUCKET" 2>&1 >/dev/null)"; then
     ok "Already exists"
+  elif grep -qE '403|Forbidden' <<<"$err"; then
+    die "the bucket name $BUCKET is already used by another AWS account (bucket names are shared by
+everyone on AWS). Pick another, for example BUCKET=${APP}-<your name>, in settings.env."
+  elif ! grep -qE '404|Not Found|NotFound' <<<"$err"; then
+    die "couldn't check the bucket: $err"
   else
     aws_write s3api create-bucket --bucket "$BUCKET" \
       --create-bucket-configuration "LocationConstraint=$REGION" >/dev/null
@@ -243,7 +249,7 @@ known_hosts_line() {
 ensure_github() {
   step "GitHub deploy settings for $GITHUB_REPO"
   if (( DRY_RUN )); then
-    note "[dry run] DEPLOY_HOST=$SERVER_IP, DEPLOY_USER=ubuntu, DEPLOY_KNOWN_HOSTS from the server's host key"
+    note "[dry run] DEPLOY_HOST=$SERVER_IP, DEPLOY_USER=ubuntu, APP_DOMAIN=$DOMAIN, DEPLOY_KNOWN_HOSTS from the server's host key"
     return 0
   fi
   local line
@@ -252,12 +258,14 @@ ensure_github() {
     command -v gh >/dev/null || die "--github needs the GitHub CLI (gh), signed in with: gh auth login"
     gh variable set DEPLOY_HOST --body "$SERVER_IP" --repo "$GITHUB_REPO"
     gh variable set DEPLOY_USER --body ubuntu --repo "$GITHUB_REPO"
+    gh variable set APP_DOMAIN --body "$DOMAIN" --repo "$GITHUB_REPO"
     printf '%s\n' "$line" | gh secret set DEPLOY_KNOWN_HOSTS --repo "$GITHUB_REPO"
-    ok "Set DEPLOY_HOST, DEPLOY_USER and DEPLOY_KNOWN_HOSTS"
+    ok "Set DEPLOY_HOST, DEPLOY_USER, APP_DOMAIN and DEPLOY_KNOWN_HOSTS"
   else
     note "In GitHub, Settings > Secrets and variables > Actions (or run again with --github):"
     note "  variable DEPLOY_HOST          $SERVER_IP"
     note "  variable DEPLOY_USER          ubuntu"
+    note "  variable APP_DOMAIN           $DOMAIN"
     note "  secret   DEPLOY_KNOWN_HOSTS   $line"
   fi
 }
@@ -268,7 +276,8 @@ next_steps() {
     fresh)
       say "  The server is new and empty. In order (details in deploy/README.md and infra/aws/README.md):"
       say "  1. Connect with SSH from the Lightsail console and run deploy/server-setup.sh."
-      say "  2. Create ~/foodexploria/.env from deploy/.env.example with the bucket and the app's key."
+      say "  2. Create ~/foodexploria/.env from deploy/.env.example: APP_DOMAIN=$DOMAIN, S3_BUCKET=$BUCKET,"
+      say "     S3_REGION=$REGION and the app's key."
       say "  3. Add the deploy key's public half to ~/.ssh/authorized_keys and save the private half"
       say "     as the DEPLOY_SSH_KEY secret in GitHub."
       say "  4. Run the Deploy workflow from the Actions tab, then add the nightly backup to cron."

@@ -140,6 +140,33 @@ run "$SCRIPTS/status.sh"
 said "No server called foodexploria"
 pass "status works on an empty account"
 
+echo "someone else's AWS account, from scratch, with a settings file"
+export FAKE_AWS_STATE="$WORK/state2.json"
+printf 'BUCKET=taken-name\n' > "$WORK/settings.env"
+AWS_SETTINGS="$WORK/settings.env" run_fails "$SCRIPTS/setup.sh" --yes
+said "already used by another AWS account"
+pass "a bucket name someone else owns stops with a clear message"
+cat > "$WORK/settings.env" <<'SETTINGS'
+# a friend's copy
+REGION=eu-west-2
+BUCKET="foodexploria-friend"   # their own name
+INSTANCE=fe-server
+STATIC_IP=fe-ip
+DOMAIN=food.example.com
+DNS_ZONE=example.com
+SETTINGS
+AWS_SETTINGS="$WORK/settings.env" run "$SCRIPTS/setup.sh" --yes --new-app-key
+said "Region: eu-west-2"
+[[ "$(state '.buckets | keys | join(",")')" == foodexploria-friend ]] || fail "wrong bucket"
+[[ "$(state '.instances["fe-server"].state')" == running ]] || fail "server not made with their name"
+[[ "$(state '.ips["fe-ip"].attachedTo')" == fe-server ]] || fail "IP not attached to their server"
+grep -q 'eu-west-2a' "$FAKE_AWS_LOG" || fail "availability zone didn't follow the Region"
+said "an A record named food with content"
+pass "builds everything from nothing with their own names and Region"
+AWS_SETTINGS="$WORK/settings.env" BUCKET=foodexploria-other run "$SCRIPTS/setup.sh" --dry-run
+said "S3 bucket foodexploria-other"
+pass "an environment variable wins over the settings file"
+
 if command -v aws >/dev/null && [[ "${SKIP_CLI_CHECK:-}" != 1 ]]; then
   echo "AWS CLI accepts every command the scripts sent"
   # Each call goes to a closed local port: the CLI checks the options first, then fails to connect.

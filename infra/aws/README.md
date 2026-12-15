@@ -12,8 +12,9 @@ about to change and asks before anything that costs money or deletes data. Every
 | `status.sh` | Shows what exists right now and roughly what it costs a month. Changes nothing. |
 
 The policies the scripts use are the JSON files in [`deploy/aws`](../../deploy/aws). The names they use
-(bucket, server, Region and so on) are at the top of [`lib.sh`](lib.sh); any of them can be changed for one
-run, for example `BUCKET=other-name ./setup.sh --dry-run`.
+(bucket, server, Region, domain and so on) default to the live site's, listed at the top of
+[`lib.sh`](lib.sh). To use other names, copy [`settings.example.env`](settings.example.env) to
+`settings.env` and edit it, or change one for a single run, for example `BUCKET=other-name ./setup.sh --dry-run`.
 
 ## Where to run them
 
@@ -49,7 +50,7 @@ Useful extras:
 
 - `--new-app-key` makes a new access key for the app's own IAM user and saves it to a private file in
   your home folder (never in the repo). Put it in the server's `.env`, then delete the file.
-- `--github` sets `DEPLOY_HOST`, `DEPLOY_USER` and `DEPLOY_KNOWN_HOSTS` in GitHub for you. It needs the
+- `--github` sets `DEPLOY_HOST`, `DEPLOY_USER`, `APP_DOMAIN` and `DEPLOY_KNOWN_HOSTS` in GitHub for you. It needs the
   GitHub CLI signed in (`gh auth login`). Without it, the script prints the values to paste.
 - With `CLOUDFLARE_API_TOKEN` set to a Cloudflare token that can edit DNS for `nikhilamin.com`, it also
   points `foodexploria.nikhilamin.com` at the server. Without it, it prints what to change.
@@ -57,6 +58,24 @@ Useful extras:
 A brand new server still needs the one-time steps on the server itself: run `deploy/server-setup.sh`,
 fill in `.env`, add the deploy key and the backup cron. The script lists them at the end, and
 [`deploy/README.md`](../../deploy/README.md) has the details.
+
+## Starting from nothing, in someone else's AWS account
+
+`setup.sh` works on an empty AWS account: it creates the bucket and its rules, the app's IAM policy and
+user (and key, with `--new-app-key`), the Lightsail server, its firewall and the static IP. A new person
+does these parts themselves:
+
+1. Sign up at AWS with an AWS Builder ID, turn on MFA, create a project (for example `foodexploria`) and
+   note its Region in AWS Settings > Projects.
+2. Fork this repository on GitHub, so the Deploy workflow runs for their server.
+3. Copy `settings.example.env` to `settings.env` here and set at least `BUCKET` (bucket names are shared
+   by everyone on AWS, so it must be their own), `REGION`, `DOMAIN`, `DNS_ZONE` and `GITHUB_REPO`. If the
+   bucket name is taken, `setup.sh` stops and says so.
+4. In CloudShell: `./setup.sh --dry-run`, then `./setup.sh --new-app-key --github`.
+5. Point their domain at the server (with `CLOUDFLARE_API_TOKEN` it's done for them on Cloudflare).
+6. On the server: `deploy/server-setup.sh`, the `.env` (the script prints the values to use), the deploy
+   key and its `DEPLOY_SSH_KEY` secret, the first Deploy run and the backup cron, as `deploy/README.md`
+   describes.
 
 ## Pause it to save money, and bring it back
 
