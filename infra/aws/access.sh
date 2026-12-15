@@ -63,7 +63,7 @@ ensure_groups() {
 }
 
 grant() {
-  local name="${1:-}" level="${2:-viewer}" new_key="${3:-0}" user group other keys json
+  local name="${1:-}" level="${2:-viewer}" new_key="${3:-0}" user group other keys
   [[ -n "$name" ]] || usage 1
   user="$(user_for "$name")"
   case "$level" in
@@ -106,8 +106,7 @@ grant() {
     aws_write iam create-access-key --user-name "$user"
     return 0
   fi
-  json="$(awscli iam create-access-key --user-name "$user")"
-  save_access_key "$user" "$json"
+  new_access_key "$user"
   say
   say "  Send that file to $name privately (not by plain email or a group chat), then delete your copy."
   say "  On their computer they run:"

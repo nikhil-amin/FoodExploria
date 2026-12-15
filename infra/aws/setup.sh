@@ -76,7 +76,7 @@ everyone on AWS). Pick another, for example BUCKET=${APP}-<your name>, in settin
 
 ensure_app_user() {
   step "IAM user $APP_USER for the app"
-  local arn keys json
+  local arn keys
   arn="$(ensure_policy "$APP_POLICY" "$POLICY_DIR/app-user-policy.json" \
     "Lets the FoodExploria app write dish photos and database backups")"
   if exists iam get-user --user-name "$APP_USER"; then
@@ -98,8 +98,7 @@ ensure_app_user() {
     if (( DRY_RUN )); then
       aws_write iam create-access-key --user-name "$APP_USER"
     else
-      json="$(awscli iam create-access-key --user-name "$APP_USER")"
-      save_access_key "$APP_USER" "$json"
+      new_access_key "$APP_USER"
       note "Put the two values in AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in ~/foodexploria/.env on the"
       note "server and restart the app. Then delete this file, and the app's older key if it had one."
     fi
@@ -274,18 +273,14 @@ next_steps() {
   step "What's left for you"
   case "$CREATED_SERVER" in
     fresh)
-      say "  The server is new and empty. In order (details in deploy/README.md and infra/aws/README.md):"
-      say "  1. Connect with SSH from the Lightsail console and run deploy/server-setup.sh."
-      say "  2. Create ~/foodexploria/.env from deploy/.env.example: APP_DOMAIN=$DOMAIN, S3_BUCKET=$BUCKET,"
-      say "     S3_REGION=$REGION and the app's key."
-      say "  3. Add the deploy key's public half to ~/.ssh/authorized_keys and save the private half"
-      say "     as the DEPLOY_SSH_KEY secret in GitHub."
-      say "  4. Run the Deploy workflow from the Actions tab, then add the nightly backup to cron."
+      say "  The server is new and empty. To install Docker, write its .env, add the deploy key and the"
+      say "  nightly backup, and start the first deploy:"
+      say "    ACME_EMAIL=you@example.com ./server.sh --github --deploy"
       say "  To bring back old data, restore a backup from s3://$BUCKET/backups/ (deploy/README.md)." ;;
     snapshot)
       say "  The server came back from the snapshot with its database, .env, deploy key and backup cron."
       say "  Once DNS and DEPLOY_HOST point at $SERVER_IP, the site works again; the app starts on boot."
-      say "  Run the Deploy workflow once to be sure it's on the newest version." ;;
+      say "  Run the Deploy workflow once to be sure it's on the newest version: gh workflow run deploy.yml" ;;
     *)
       say "  Nothing new was made on the server side, so nothing else is needed." ;;
   esac

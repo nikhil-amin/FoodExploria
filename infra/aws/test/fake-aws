@@ -289,7 +289,9 @@ def handle(s, service, op, o, pos):
             s["instances"][i]["ports"] = sorted(p["fromPort"] for p in ports)
             return {"operation": {}}
         if op == "get-instance-access-details":
-            return {"accessDetails": {"hostKeys": [{"algorithm": "ssh-ed25519", "publicKey": "AAAAC3NzaFAKEKEY"}]}}
+            return {"accessDetails": {"hostKeys": [{"algorithm": "ssh-ed25519", "publicKey": "AAAAC3NzaFAKEKEY"}],
+                                      "ipAddress": "203.0.113.10", "username": "ubuntu",
+                                      "privateKey": "FAKE PRIVATE KEY", "certKey": "ssh-ed25519-cert-v01@openssh.com FAKE"}}
         if op == "create-instance-snapshot":
             s["snapshots"][o["instance-snapshot-name"]] = {"from": i}
             return {"operations": []}

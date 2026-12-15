@@ -12,7 +12,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SETTING_NAMES=(APP REGION AZ BUCKET INSTANCE STATIC_IP BLUEPRINT BUNDLE APP_USER APP_POLICY
-  DOMAIN DNS_ZONE GITHUB_REPO KEY_DIR EXPECTED_ACCOUNT)
+  DOMAIN DNS_ZONE GITHUB_REPO KEY_DIR EXPECTED_ACCOUNT ACME_EMAIL SUPPORT_EMAIL SUPPORT_PHONE
+  BACKUP_CRON IMAGE_REGISTRY)
 
 # Reads NAME=value lines for the names above. The file is read, never run, so it can't run commands.
 load_settings() {
@@ -52,6 +53,13 @@ DNS_ZONE="${DNS_ZONE:-nikhilamin.com}"              # the Cloudflare zone that h
 GITHUB_REPO="${GITHUB_REPO:-nikhil-amin/FoodExploria}"
 PEOPLE_PATH="/${APP}-people/"                       # IAM path for people you give access to
 KEY_DIR="${KEY_DIR:-$HOME}"                         # where new access keys are saved (never inside the repo)
+# Used by server.sh when it writes the server's .env:
+ACME_EMAIL="${ACME_EMAIL:-}"                        # Let's Encrypt's certificate notices go here
+SUPPORT_EMAIL="${SUPPORT_EMAIL:-support@foodexploria.example}"   # shown on the Contact Us page
+SUPPORT_PHONE="${SUPPORT_PHONE:-+91 00000 00000}"
+BACKUP_CRON="${BACKUP_CRON:-0 21 * * *}"            # nightly backup, server time (UTC): 21:00 is 2:30 AM in India
+_owner="${GITHUB_REPO%%/*}"
+IMAGE_REGISTRY="${IMAGE_REGISTRY:-ghcr.io/${_owner,,}}"   # where the Deploy workflow pushes the images
 
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 POLICY_DIR="$REPO_ROOT/deploy/aws"
@@ -151,13 +159,20 @@ $who"
   return 0
 }
 
-# Writes a new access key to a private file outside the repository and prints only the file's path.
-save_access_key() {
-  local user="$1" json="$2" file
-  file="$KEY_DIR/${user}-access-key-$(date +%Y%m%d-%H%M%S).csv"
-  case "$(cd "$(dirname "$file")" && pwd)/" in
-    "$REPO_ROOT"/*) die "KEY_DIR is inside the repository. Pick a folder outside it." ;;
-  esac
+# A path for a new private file in KEY_DIR, refusing a KEY_DIR inside the repository.
+private_file() {
+  local dir
+  dir="$(cd "$KEY_DIR" 2>/dev/null && pwd)" || die "KEY_DIR $KEY_DIR doesn't exist"
+  case "$dir/" in "$REPO_ROOT"/*) die "KEY_DIR is inside the repository. Pick a folder outside it." ;; esac
+  printf '%s/%s\n' "$dir" "$1"
+}
+
+# Makes a new access key for a user and writes it to a private file outside the repo, printing only the
+# file's path. The folder is checked first, so a bad KEY_DIR never leaves a key nobody saved.
+new_access_key() {
+  local user="$1" json file
+  file="$(private_file "${user}-access-key-$(date +%Y%m%d-%H%M%S).csv")"
+  json="$(awscli iam create-access-key --user-name "$user")"
   ( umask 077
     printf 'User name,Access key ID,Secret access key\n' > "$file"
     jq -r '.AccessKey | [.UserName, .AccessKeyId, .SecretAccessKey] | @csv' <<<"$json" >> "$file" )

@@ -1,12 +1,13 @@
 # FoodExploria on AWS, as scripts
 
-Four scripts do what was first done by hand in the AWS console. Each one shows which AWS account it's
+Five scripts do what was first done by hand in the AWS console and on the server. Each one shows which AWS account it's
 about to change and asks before anything that costs money or deletes data. Every script takes
 `--dry-run`, which shows what it would do and changes nothing. Start with that.
 
 | Script | What it does |
 | --- | --- |
 | `setup.sh` | Builds the whole setup, or fills in whatever is missing. Safe to run again. |
+| `server.sh` | Gets a new server ready over SSH: Docker, `.env`, deploy key, nightly backup, first deploy. |
 | `teardown.sh` | Pauses the site to save money (snapshot, then delete the server), or removes everything. |
 | `access.sh` | Gives someone limited access, changes it, lists who has it, or takes it away. |
 | `status.sh` | Shows what exists right now and roughly what it costs a month. Changes nothing. |
@@ -54,27 +55,56 @@ Useful extras:
 - With `CLOUDFLARE_API_TOKEN` set to a Cloudflare token that can edit DNS for `nikhilamin.com`, it also
   points `foodexploria.nikhilamin.com` at the server. Without it, it prints what to change.
 
-A brand new server still needs the one-time steps on the server itself: run `deploy/server-setup.sh`,
-fill in `.env`, add the deploy key and the backup cron. The script lists them at the end, and
-[`deploy/README.md`](../../deploy/README.md) has the details.
+## Get a new server ready
+
+`server.sh` does the one-time steps on a new server, so nobody has to SSH in by hand. It connects with a
+short-lived key that Lightsail hands out, looks at the server first, and skips whatever is already done:
+
+```bash
+ACME_EMAIL=you@example.com ./server.sh --dry-run
+ACME_EMAIL=you@example.com ./server.sh --github --deploy
+```
+
+1. Runs `deploy/server-setup.sh` (Docker, swap, security updates) if Docker isn't installed.
+2. Writes `~/foodexploria/.env` if there isn't one, with a new access key for the app and a database
+   password made on the server. The key goes straight to the server and isn't shown or saved on your
+   computer. `ACME_EMAIL` is the email Let's Encrypt sends certificate notices to; you can put it in
+   `settings.env` instead.
+3. Makes a deploy key, puts its public half on the server and, with `--github`, its private half in
+   GitHub as `DEPLOY_SSH_KEY`. Without `--github` it saves the private half to a private file for you.
+4. Adds the nightly backup to cron (`BACKUP_CRON`, 21:00 UTC by default, which is 2:30 AM in India).
+5. With `--deploy`, starts the Deploy workflow, which builds the app and starts it.
+
+On the live server today, Docker, `.env` and the backup are already there and are left alone. It looks
+for its own deploy key by its label (`foodexploria-deploy`), so it won't recognise the one you added by
+hand and offers to make a new one; answer no to keep yours. A server brought back from a snapshot keeps
+everything it had.
 
 ## Starting from nothing, in someone else's AWS account
 
-`setup.sh` works on an empty AWS account: it creates the bucket and its rules, the app's IAM policy and
-user (and key, with `--new-app-key`), the Lightsail server, its firewall and the static IP. A new person
-does these parts themselves:
+`setup.sh` and `server.sh` work on an empty AWS account. A new person does this:
 
-1. Sign up at AWS with an AWS Builder ID, turn on MFA, create a project (for example `foodexploria`) and
-   note its Region in AWS Settings > Projects.
+1. Make the AWS project. Someone with no AWS account yet can run `aws signup` (AWS CLI 2.41 or later): it
+   opens the sign-up page, makes their AWS Builder ID and first project, and signs the CLI in to it.
+   Someone who already has a Builder ID adds a project in AWS Settings > Projects > Create project; AWS
+   doesn't offer a command for that. Then turn on MFA for the Builder ID, in AWS Settings.
 2. Fork this repository on GitHub, so the Deploy workflow runs for their server.
 3. Copy `settings.example.env` to `settings.env` here and set at least `BUCKET` (bucket names are shared
-   by everyone on AWS, so it must be their own), `REGION`, `DOMAIN`, `DNS_ZONE` and `GITHUB_REPO`. If the
-   bucket name is taken, `setup.sh` stops and says so.
-4. In CloudShell: `./setup.sh --dry-run`, then `./setup.sh --new-app-key --github`.
-5. Point their domain at the server (with `CLOUDFLARE_API_TOKEN` it's done for them on Cloudflare).
-6. On the server: `deploy/server-setup.sh`, the `.env` (the script prints the values to use), the deploy
-   key and its `DEPLOY_SSH_KEY` secret, the first Deploy run and the backup cron, as `deploy/README.md`
-   describes.
+   by everyone on AWS, so it must be their own), `REGION`, `DOMAIN`, `DNS_ZONE`, `GITHUB_REPO` and
+   `ACME_EMAIL`. If the bucket name is taken, `setup.sh` stops and says so.
+4. Run:
+
+   ```bash
+   ./setup.sh --dry-run
+   ./setup.sh --github                     # bucket, app user, server, firewall, static IP, GitHub settings
+   ./server.sh --github --deploy           # Docker, .env, deploy key, backup cron, first deploy
+   ```
+
+   With `CLOUDFLARE_API_TOKEN` set, `setup.sh` also points their domain at the server on Cloudflare.
+   Otherwise it prints the DNS record to add.
+
+What stays in AWS Settings, because AWS has no command for it: creating a project for an existing
+Builder ID, MFA, inviting team members and closing a project.
 
 ## Pause it to save money, and bring it back
 
@@ -142,7 +172,8 @@ Neither level can SSH into the server. To give someone that, add their public ke
 bash infra/aws/test/run-tests.sh
 ```
 
-This runs every script against a pretend AWS account (`test/fake-aws`), so nothing reaches AWS. It checks
+This runs every script against a pretend AWS account (`test/fake-aws`), a pretend server
+(`test/fake-ssh`) and a pretend GitHub CLI (`test/fake-gh`), so nothing reaches AWS, a server or GitHub. It checks
 that dry runs change nothing, that a second setup creates nothing new, that teardown keeps what it should
 and only deletes what you typed, and that access changes touch only the person's own user. With
 `shellcheck` installed it lints the scripts, and with the AWS CLI installed it checks every command the
@@ -152,5 +183,6 @@ scripts sent against the CLI's own rules, offline.
 
 - [Invite team members to collaborate in AWS Settings](https://docs.aws.amazon.com/accounts/latest/reference/invite-team-members.html)
 - [A practical guide to AWS permissions for AI coding agents](https://builder.aws.com/content/3Ly2ztSthDlROc0vMUoWcP1JlxW/a-practical-guide-to-aws-permissions-for-ai-coding-agents) (IAM users in a project are for programmatic access only)
-- [Sign in to the new AWS experience](https://docs.aws.amazon.com/accounts/latest/reference/sign-in-new.html) (`aws login`)
+- [Sign up for AWS (new)](https://docs.aws.amazon.com/accounts/latest/reference/sign-in-new.html) (`aws signup`, `aws login`)
+- [Create a project in AWS Settings](https://docs.aws.amazon.com/accounts/latest/reference/create-project.html) (console only)
 - [Lightsail actions, resources and condition keys](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonlightsail.html)

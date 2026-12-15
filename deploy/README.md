@@ -72,7 +72,7 @@ gunzip -c ~/backups/foodexploria-<date>.sql.gz | docker compose -f compose.prod.
 
 ## Scripts for all of this
 
-[`infra/aws`](../infra/aws) has scripts that do steps 2 to 4 and 6 to 7 from the command line, pause the
+[`infra/aws`](../infra/aws) has scripts that do steps 2 to 9 from the command line, pause the
 site to save money (snapshot, then delete the server and release the IP), bring it back from the
 snapshot, remove everything, and give or take away someone's access. See
 [`infra/aws/README.md`](../infra/aws/README.md).

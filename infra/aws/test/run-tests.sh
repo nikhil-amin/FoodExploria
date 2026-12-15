@@ -12,8 +12,10 @@ trap 'rm -rf "$WORK"' EXIT
 
 export AWS_BIN="$HERE/fake-aws" FAKE_AWS_STATE="$WORK/state.json" FAKE_AWS_LOG="$WORK/calls.log"
 export KEY_DIR="$WORK/keys" CLOUDFLARE_API_TOKEN=""
+export SSH_BIN="$HERE/fake-ssh" FAKE_SSH_DIR="$WORK/server" FAKE_SSH_LOG="$WORK/ssh.log"
+export GH_BIN="$HERE/fake-gh" FAKE_GH_LOG="$WORK/gh.log"
 mkdir -p "$KEY_DIR"
-chmod +x "$AWS_BIN"
+chmod +x "$AWS_BIN" "$SSH_BIN" "$GH_BIN"
 
 passed=0
 pass() { passed=$((passed + 1)); printf '  ok  %s\n' "$*"; }
@@ -65,7 +67,72 @@ pass "running it again creates nothing new"
 
 KEY_DIR="$SCRIPTS" run_fails "$SCRIPTS/setup.sh" --yes --new-app-key
 said "KEY_DIR is inside the repository"
-pass "refuses to save a key inside the repository"
+[[ "$(state '.users["foodexploria-app"].keys | length')" == 1 ]] || fail "made a key it couldn't save"
+pass "refuses to save a key inside the repository, before making one"
+
+echo "server.sh on the new server"
+run_fails "$SCRIPTS/server.sh" --yes
+said "set ACME_EMAIL"
+[[ ! -e "$FAKE_SSH_DIR/env" ]] || fail "wrote .env without ACME_EMAIL"
+pass "stops before writing .env when ACME_EMAIL isn't set"
+rm -rf "$FAKE_SSH_DIR" "$FAKE_SSH_LOG"
+
+export ACME_EMAIL=owner@example.com
+before="$(calls)"
+run "$SCRIPTS/server.sh" --dry-run
+[[ "$(writes_since "$before")" == 0 ]] || fail "dry run sent a write call to AWS"
+[[ ! -d "$FAKE_SSH_DIR" || -z "$(ls "$FAKE_SSH_DIR")" ]] || fail "dry run changed the server"
+[[ "$(jq -s 'map(select(.stdin | contains("# probe") | not)) | length' "$FAKE_SSH_LOG")" == 0 ]] \
+  || fail "dry run ran more than the read-only check on the server"
+said "\[dry run\] run deploy/server-setup.sh"
+pass "--dry-run only looks at the server"
+
+run "$SCRIPTS/server.sh" --yes --github --deploy
+[[ -e "$FAKE_SSH_DIR/docker" ]] || fail "server-setup.sh didn't run"
+env_file="$FAKE_SSH_DIR/env"
+for want in '^S3_BUCKET=foodexploria-nikhil$' '^ACME_EMAIL=owner@example.com$' '^AWS_SECRET_ACCESS_KEY=fake-secret' \
+  '^DB_PASSWORD=made-on-the-server$' '^IMAGE_REGISTRY=ghcr.io/nikhil-amin$' '^APP_DOMAIN=foodexploria.nikhilamin.com$'; do
+  grep -q "$want" "$env_file" || { cat "$env_file" >&2; fail ".env has no line like $want"; }
+done
+[[ "$(state '.users["foodexploria-app"].keys | length')" == 2 ]] || fail "no new key for the app"
+! grep -q fake-secret "$WORK/out.txt" || fail "secret printed to the screen"
+[[ -z "$(find "$KEY_DIR" -type f ! -name '*access-key*')" ]] || fail "saved something on this computer"
+pass "installs Docker and writes .env with a new key and the settings; the secret goes only to the server"
+grep -q ' foodexploria-deploy$' "$FAKE_SSH_DIR/authorized_keys" || fail "deploy key not in authorized_keys"
+jq -e 'select(.args[:2] == ["secret","set"] and .args[2] == "DEPLOY_SSH_KEY" and (.stdin | contains("PRIVATE KEY")))' \
+  "$FAKE_GH_LOG" >/dev/null || fail "DEPLOY_SSH_KEY not set in GitHub"
+# shellcheck disable=SC2016  # a literal $HOME, as cron sees it
+grep -q '^0 21 \* \* \* $HOME/foodexploria/backup-db.sh' "$FAKE_SSH_DIR/cron" || fail "no backup in cron"
+jq -e 'select(.args[:3] == ["workflow","run","deploy.yml"])' "$FAKE_GH_LOG" >/dev/null || fail "deploy not started"
+pass "adds the deploy key (private half only to GitHub), the backup cron line, and starts the deploy"
+
+before="$(calls)"; ssh_before="$(wc -l < "$FAKE_SSH_LOG")"
+echo 'ssh-ed25519 AAAAOTHER someone-else' >> "$FAKE_SSH_DIR/authorized_keys"
+run "$SCRIPTS/server.sh" --yes
+[[ "$(grep -c '"create-access-key"' <(tail -n +"$((before + 1))" "$FAKE_AWS_LOG"))" == 0 ]] || fail "made another key"
+[[ "$(wc -l < "$FAKE_SSH_LOG")" == "$((ssh_before + 1))" ]] || fail "changed the server on a second run"
+said "Already there; left as it is"
+pass "running it again only looks"
+run "$SCRIPTS/server.sh" --yes --new-deploy-key
+[[ "$(grep -c ' foodexploria-deploy$' "$FAKE_SSH_DIR/authorized_keys")" == 1 ]] || fail "old deploy key kept"
+grep -q someone-else "$FAKE_SSH_DIR/authorized_keys" || fail "removed someone else's key"
+deploy_file="$(ls "$KEY_DIR"/foodexploria-deploy-key-*)"
+[[ "$(stat -c %a "$deploy_file")" == 600 ]] || fail "deploy key file isn't private"
+pass "--new-deploy-key replaces only the deploy key; without --github it saves a private file"
+
+rm -f "$FAKE_SSH_DIR/env"
+"$AWS_BIN" --region ap-southeast-2 --output json iam delete-access-key --user-name foodexploria-app --access-key-id "$(state '.users["foodexploria-app"].keys[0]')"
+before="$(calls)"
+FAKE_SSH_FAIL_ENV=1 run_fails "$SCRIPTS/server.sh" --yes
+said "the new access key was deleted again"
+[[ "$(state '.users["foodexploria-app"].keys | length')" == 1 ]] || fail "left an extra key behind"
+grep -q '"delete-access-key"' <(tail -n +"$((before + 1))" "$FAKE_AWS_LOG") || fail "didn't delete the unused key"
+pass "deletes the new key again if .env can't be written"
+"$AWS_BIN" --region ap-southeast-2 --output json iam create-access-key --user-name foodexploria-app >/dev/null
+run_fails "$SCRIPTS/server.sh" --yes
+said "already has 2 access keys"
+pass "stops when the app user already has 2 keys"
+unset ACME_EMAIL
 
 echo "access.sh"
 run "$SCRIPTS/access.sh" grant ravi --yes
