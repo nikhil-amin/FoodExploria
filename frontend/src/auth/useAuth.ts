@@ -38,7 +38,7 @@ export function useSignup() {
   return useMutation({ mutationFn: (input: SignupInput) => authApi.signup(input) })
 }
 
-/** Logs out, leaves the page first (so a protected page doesn't bounce to login), then forgets the user. */
+/** Logs out, leaves for the home page, then forgets the user. RequireRole sends a page that loses its user home. */
 export function useLogout() {
   const client = useQueryClient()
   const navigate = useNavigate()
@@ -52,8 +52,6 @@ export function useLogout() {
     },
     onSettled: async () => {
       await navigate('/', { replace: true })
-      // Let the home page render before forgetting the user, so the page being left can't redirect to login.
-      await new Promise((resolve) => setTimeout(resolve, 0))
       client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && q.queryKey[0] !== 'menu' })
       client.setQueryData(meKey, null)
     },
