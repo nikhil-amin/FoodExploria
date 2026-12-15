@@ -1,0 +1,68 @@
+spring:
+  application:
+    name: foodexploria
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/foodexploria}
+    username: ${DB_USERNAME:foodexploria}
+    password: ${DB_PASSWORD:foodexploria}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
+  error:
+    include-stacktrace: never
+  servlet:
+    session:
+      timeout: 2h
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${COOKIE_SECURE:false}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /api/docs/openapi.json
+  swagger-ui:
+    path: /api/docs
+  default-produces-media-type: application/json
+
+app:
+  storage:
+    type: ${STORAGE_TYPE:local}
+    local-dir: ${STORAGE_LOCAL_DIR:./data/uploads}
+    s3:
+      bucket: ${S3_BUCKET:}
+      region: ${S3_REGION:ap-south-1}
+      endpoint: ${S3_ENDPOINT:}
+      path-style: ${S3_PATH_STYLE:false}
+      public-base-url: ${S3_PUBLIC_BASE_URL:}
+  site:
+    support-email: ${SUPPORT_EMAIL:support@foodexploria.example}
+    support-phone: ${SUPPORT_PHONE:+91 00000 00000}
