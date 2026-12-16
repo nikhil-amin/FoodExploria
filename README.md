@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/nikhil-amin/FoodExploria/actions/workflows/ci.yml/badge.svg)](https://github.com/nikhil-amin/FoodExploria/actions/workflows/ci.yml)
 [![Deploy](https://github.com/nikhil-amin/FoodExploria/actions/workflows/deploy.yml/badge.svg)](https://github.com/nikhil-amin/FoodExploria/actions/workflows/deploy.yml)
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/nikhil-amin/foodexploria?utm_source=readme&utm_medium=badge)
 
 **Live at <https://foodexploria.nikhilamin.com>**
 
